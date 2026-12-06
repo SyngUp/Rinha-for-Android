@@ -12,6 +12,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### 更新说明（中文）
 - _暂无未发布改动。_
 
+## [v2.2.0] - 2026-12-07
+
+### What's New
+
+#### Highlights
+- **Apple HIG Acoustic Studio UI Redesign**: Rebuilt all in-app sheets and the standalone companion Activity with WCAG 2.1 Level AA verified color tokens (automatic runtime host `key_color` contrast calibration), iOS inset-grouped surfaces, restrained monochrome utility iconography, scroll-edge fades, and adaptive centered layouts for tablets, foldables, and landscape widths (`≥ 600 dp`).
+- **New About Screen & In-Sheet MIT License Reader**: Added a dedicated bilingual **About Rinha** screen accessible from both **Settings → Rinha** (in-sheet drill-down) and the standalone companion app, featuring 1-tap diagnostic version copy, direct links to Source Code, Telegram Group, Upstream Core, offline privacy badge, credits, and a built-in MIT License viewer.
+- **Zero-Stack In-Sheet Navigation & Comprehensive Accessibility**: Upgraded `SheetNavigationHost` to a multi-level navigation stack so Default Download Quality, Lyrics Preview, About, and MIT License never stack modal dialogs. Added full TalkBack roles/labels, `44×44 dp` touch targets, Dynamic Type (`fontScale ≥ 1.3`) stacking, reduced-motion fallbacks, and high-contrast support.
+
+#### Added
+- Dedicated **About Rinha** sheet (`AboutSheet`) with centered Studio Colophon, tappable version/build diagnostic copy pill, Source Code (`github.com/SyngUp/Rinha-for-Android`), Telegram Group (`t.me/apple_music_alac`), Upstream Core (`SyngUp/Rinha`), Local & Offline status badge, Credits, and an in-sheet **MIT License** reader.
+- Multi-level `BottomSheetHost.SheetNavigationHost` supporting smooth in-sheet push/pop transitions, system Back interception, and gesture navigation bar inset propagation across all pushed pages.
+- Acoustic Library Signal Card in `ModuleHubSheet` featuring a large tabular exported/total ratio, shape-coded status badge, 10 dp segmented codec bar, and wrapping inline codec legend (`Hi-Res`, `Lossless`, `Atmos`, `AAC`).
+- Pure-Java WCAG 2.1 contrast calculation & runtime guarantor (`AppleMusicTheme.contrastRatio`, `compositeOver`, `ensureContrast`) covered by automated unit tests (`testUiThemeContrastAa`).
+- New geometric vector glyphs (`CHEVRON_LEFT`, `CLEAR`, `INFO`, `CODE`, `SEND`, `DOCUMENT`) and keyboard/path validation UX in Settings.
+
+#### Changed
+- Redesigned `DownloadQualitySheets` into one-tap mastering format rows with leading audio-coded glyphs and trailing monospaced codec spec tags (`E-AC-3`, `24/192`, `24/48`, `256k`, `64k`), removing duplicate right-side icon noise.
+- Replaced cramped 2×3 default quality pills in `SettingsSheet` with a clean in-sheet Default Download Quality selector, explicit equal-width `Cancel` / `Save Changes` actions, focus-ring directory input, 1-tap reset button, and live path validation.
+- Standardized all modal and companion footers to equal-width (`1:1`) buttons distinguished by style rather than size, styled destructive overwrite confirmation in system destructive red with a warning icon, and matched light-mode `windowBackground` (`#F2F2F7`) to eliminate launch flash.
+- Consolidated `RinhaModuleActivity` into a unified Hardware & Runtime Spec Card with shape-coded status indicators, clear click affordances, and `560 dp` centered regular-width layout.
+
+### 更新说明（中文）
+
+#### 更新亮点
+- **遵循 Apple HIG 的 Acoustic Studio 界面全面重构**：重构 Apple Music 内全部面板与独立伴侣应用，采用全量通过 WCAG 2.1 AA（≥ 4.5:1）校验的浅/深/高对比度语义色板（支持宿主 `key_color` 运行时自动对比度校准）、浅色 Inset Grouped 卡片层级、克制的单色工具图标、滚动边缘渐变，以及平板/折叠屏/横屏（`≥ 600 dp`）居中悬浮适配。
+- **全新「关于」界面与内嵌 MIT 开源许可证阅读页**：在 Apple Music「设置 → Rinha 增强」总控面板与独立伴侣应用中均新增「关于 Rinha」入口，提供版本诊断信息一键复制、源代码、Telegram 群组、上游核心项目链接、纯离线声明、致谢及内置可复制的 MIT 许可证全文阅读。
+- **单面板多级内推导航与全面无障碍升级**：升级 `SheetNavigationHost` 支持多级栈式推入与系统返回键逐层回退，默认音质选择、歌词预览、关于与 MIT 许可证均在同一面板内流畅切换，彻底消除多层弹窗叠加；补齐 TalkBack 语义角色、`44×44 dp` 触控热区、大字号自动堆叠、减弱动态效果与高对比度适配。
+
+#### 新增
+- 全新 `AboutSheet` **「关于 Rinha」** 界面：含居中品牌标识与可点按复制构建信息的版本胶囊、源代码（`github.com/SyngUp/Rinha-for-Android`）、Telegram 群组（`t.me/apple_music_alac`）、上游核心（`SyngUp/Rinha`）、纯离线安全徽章、致谢与内推式 **MIT 开源许可证** 阅读页。
+- 多级单面板导航栈 `BottomSheetHost.SheetNavigationHost`，自动处理系统返回键与手势导航栏安全区透传。
+- 总控面板全新 **离线曲库声学信号卡**：展示等宽导出比例、图形+文字状态徽章、10dp 分段编码条与自动换行编码图例（`Hi-Res / 无损 / 全景声 / AAC`），导出时平滑切换为带百分比的实时进度条。
+- `AppleMusicTheme` 内置 WCAG 2.1 对比度计算与运行时保底校准引擎，并在 `ModuleLogicSelfTest` 中新增 `testUiThemeContrastAa` 自动化对比度校验。
+- 新增 `CHEVRON_LEFT`、`CLEAR`、`INFO`、`CODE`、`SEND`、`DOCUMENT` 等自绘矢量图标，设置页目录输入框新增聚焦描边、一键重置与路径格式实时校验。
+
+#### 优化
+- 下载音质选择面板重构为一触式母带规格行，移除右侧冗余下载圆圈图标，改为等宽编码规格标签（`E-AC-3`、`24/192`、`24/48`、`256k`、`64k`）。
+- 设置页移除拥挤的 2×3 胶囊网格，改为点击内推完整默认音质列表，并将底栏规范为等宽的「取消 / 保存更改」双按钮；曲目详情页复制路径新增行内即时「已复制」状态反馈。
+- 全应用底栏双按钮统一采用等宽（`1:1`）布局并以样式区分主次；覆盖确认弹窗采用破坏性红按钮与警示图标；同步浅色模式窗口背景色（`#F2F2F7`）消除冷启动白屏闪烁。
+- 独立伴侣应用合并诊断卡片与运行规格表，改用图形+文字状态标识区分健康与异常，并为宽屏设备提供 `560 dp` 居中阅读栏。
+
 ## [v2.1.0] - 2026-12-06
 
 ### What's New
