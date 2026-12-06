@@ -365,9 +365,24 @@ val keystoreProps = Properties().apply {
     }
 }
 fun signingOpt(envName: String, propName: String): String? =
-    providers.environmentVariable(envName).orNull ?: keystoreProps.getProperty(propName)
+    providers.environmentVariable(envName).orNull?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty(propName)?.takeIf { it.isNotBlank() }
 
 val devKeystoreFile = file(".keystore/rinha-dev.jks")
+
+fun resolveKeystoreFile(): File {
+    val envStoreFile = providers.environmentVariable("RINHA_RELEASE_STORE_FILE").orNull?.takeIf { it.isNotBlank() }
+    if (envStoreFile != null) {
+        return file(envStoreFile)
+    }
+    val propStoreFile = keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+    if (propStoreFile != null) {
+        val candidate = File(propStoreFile)
+        return if (candidate.isAbsolute) candidate else File(keystorePropsFile?.parentFile ?: projectDir, propStoreFile)
+    }
+    return devKeystoreFile
+}
+
 val ensureKeystore = tasks.register("ensureKeystore") {
     outputs.file(devKeystoreFile)
     onlyIf { signingOpt("RINHA_RELEASE_STORE_FILE", "storeFile").isNullOrBlank() && !devKeystoreFile.isFile }
@@ -396,13 +411,14 @@ val ensureKeystore = tasks.register("ensureKeystore") {
 val moduleApk = tasks.register<JavaExec>("moduleApk") {
     dependsOn(alignApk, ensureKeystore)
     inputs.file(alignedApk)
+    inputs.property("signingStorePath", providers.provider { resolveKeystoreFile().absolutePath })
     outputs.file(signedApk)
     classpath = files(apksignerJar)
     mainClass.set("com.android.apksigner.ApkSignerTool")
     doFirst {
         signedApk.get().asFile.parentFile.mkdirs()
-        val relFile = signingOpt("RINHA_RELEASE_STORE_FILE", "storeFile")
-        val ksFile = if (!relFile.isNullOrBlank()) file(relFile) else devKeystoreFile
+        val ksFile = resolveKeystoreFile()
+        check(ksFile.isFile) { "Signing keystore not found: ${ksFile.absolutePath}" }
         val ksPass = signingOpt("RINHA_RELEASE_STORE_PASSWORD", "storePassword") ?: "rinha123456"
         val keyAlias = signingOpt("RINHA_RELEASE_KEY_ALIAS", "keyAlias") ?: "rinha-dev"
         val keyPass = signingOpt("RINHA_RELEASE_KEY_PASSWORD", "keyPassword") ?: ksPass
@@ -437,10 +453,13 @@ tasks.register("verifyModuleApk") {
         val javaExe = file("${System.getProperty("java.home")}/bin/java${if (isWindows) ".exe" else ""}")
         val sigCheck = ProcessBuilder(
             javaExe.absolutePath, "-cp", apksignerJar.absolutePath,
-            "com.android.apksigner.ApkSignerTool", "verify", "--verbose", apkFile.absolutePath
+            "com.android.apksigner.ApkSignerTool", "verify", "--verbose", "--print-certs", apkFile.absolutePath
         ).redirectErrorStream(true).start()
         val sigOut = sigCheck.inputStream.bufferedReader().readText()
         check(sigCheck.waitFor() == 0) { "apksigner verification failed:\n$sigOut" }
+        sigOut.lineSequence()
+            .filter { it.contains("certificate DN:") || it.contains("certificate SHA-256 digest:") }
+            .forEach { println(it) }
 
         // 3. Verify APK internal structure
         ZipFile(apkFile).use { zip ->

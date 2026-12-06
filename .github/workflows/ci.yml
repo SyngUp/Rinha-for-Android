@@ -47,6 +47,7 @@ jobs:
 
       - name: Install Android Platform, Build-Tools, and NDK
         run: |
+          yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
@@ -75,13 +76,17 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Decode optional release keystore
-        if: ${{ secrets.RINHA_RELEASE_KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_B64: ${{ secrets.RINHA_RELEASE_KEYSTORE_BASE64 }}
         run: |
-          mkdir -p "${RUNNER_TEMP}/signing"
-          echo "${KEYSTORE_B64}" | base64 --decode > "${RUNNER_TEMP}/signing/release.jks"
-          echo "RINHA_RELEASE_STORE_FILE=${RUNNER_TEMP}/signing/release.jks" >> "$GITHUB_ENV"
+          if [[ -n "${KEYSTORE_B64}" ]]; then
+            mkdir -p "${RUNNER_TEMP}/signing"
+            printf '%s' "${KEYSTORE_B64}" | tr -d '\r\n ' | base64 --decode > "${RUNNER_TEMP}/signing/release.jks"
+            echo "RINHA_RELEASE_STORE_FILE=${RUNNER_TEMP}/signing/release.jks" >> "$GITHUB_ENV"
+            echo "Using release signing keystore from GitHub Secrets."
+          else
+            echo "No release keystore secret configured; using ephemeral dev keystore."
+          fi
 
       - name: Build native librinha.so (arm64-v8a)
         run: bash tools/build-native.sh
