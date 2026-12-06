@@ -1,5 +1,6 @@
 package dev.rinha.android.model;
 
+import dev.rinha.android.i18n.RinhaI18n;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -11,6 +12,9 @@ import java.util.Locale;
  * Probes real audio codec / bit-depth / sample-rate information directly from
  * Apple Music fMP4 container headers ({@code moov/trak/mdia/minf/stbl/stsd}),
  * with graceful fallback to filename heuristics.
+ *
+ * <p>Human-readable labels are computed dynamically against {@link RinhaI18n} so
+ * live language switching updates all track badges without re-scanning disk caches.
  */
 public final class AudioFormatInfo {
     public static final int CATEGORY_HIRES_ALAC = 1;
@@ -26,41 +30,110 @@ public final class AudioFormatInfo {
     public static final AudioFormatInfo UNKNOWN = new AudioFormatInfo(
         "",
         CATEGORY_OTHER,
-        "M4A 音频",
-        "M4A 音频",
-        "M4A 音频",
+        "",
         0,
         0,
-        0
+        0,
+        false
     );
+
+    public static final class QualityCounts {
+        public final int hiRes;
+        public final int alac;
+        public final int atmos;
+        public final int dolby;
+        public final int aac;
+        public final int other;
+        public final int total;
+
+        QualityCounts(int hiRes, int alac, int atmos, int dolby, int aac, int other) {
+            this.hiRes = hiRes;
+            this.alac = alac;
+            this.atmos = atmos;
+            this.dolby = dolby;
+            this.aac = aac;
+            this.other = other;
+            this.total = hiRes + alac + atmos + dolby + aac + other;
+        }
+    }
 
     public final String codec;
     public final int category;
-    public final String shortLabel;
-    public final String compactBadge;
-    public final String detailLabel;
+    public final String codecTag;
     public final int bitDepth;
     public final int sampleRate;
     public final int channels;
+    public final boolean highEfficiencyAac;
 
     public AudioFormatInfo(
         String codec,
         int category,
-        String shortLabel,
-        String compactBadge,
-        String detailLabel,
+        String codecTag,
         int bitDepth,
         int sampleRate,
-        int channels
+        int channels,
+        boolean highEfficiencyAac
     ) {
         this.codec = codec == null ? "" : codec;
         this.category = category;
-        this.shortLabel = shortLabel == null ? "M4A 音频" : shortLabel;
-        this.compactBadge = compactBadge == null ? this.shortLabel : compactBadge;
-        this.detailLabel = detailLabel == null ? this.shortLabel : detailLabel;
+        this.codecTag = codecTag == null ? "" : codecTag;
         this.bitDepth = Math.max(0, bitDepth);
         this.sampleRate = Math.max(0, sampleRate);
         this.channels = Math.max(0, channels);
+        this.highEfficiencyAac = highEfficiencyAac;
+    }
+
+    public String shortLabel() {
+        boolean zh = RinhaI18n.isChinese();
+        switch (category) {
+            case CATEGORY_HIRES_ALAC:
+                return "Hi-Res ALAC";
+            case CATEGORY_ALAC:
+                return zh ? "ALAC 无损" : "ALAC Lossless";
+            case CATEGORY_ATMOS:
+                return zh ? "杜比全景声" : "Dolby Atmos";
+            case CATEGORY_DOLBY:
+                return zh ? "杜比音效" : "Dolby Audio";
+            case CATEGORY_AAC:
+                return highEfficiencyAac ? "HE-AAC" : "AAC";
+            default:
+                return zh ? "M4A 音频" : "M4A Audio";
+        }
+    }
+
+    public String compactBadge() {
+        if ((category == CATEGORY_HIRES_ALAC || category == CATEGORY_ALAC) && bitDepth > 0 && sampleRate > 0) {
+            String prefix = category == CATEGORY_HIRES_ALAC ? "Hi-Res " : "ALAC ";
+            return prefix + bitDepth + "/" + formatKhz(sampleRate) + "kHz";
+        }
+        return shortLabel();
+    }
+
+    public String detailLabel() {
+        String shortLbl = shortLabel();
+        switch (category) {
+            case CATEGORY_HIRES_ALAC:
+            case CATEGORY_ALAC:
+                if (bitDepth > 0 && sampleRate > 0) {
+                    return shortLbl + " · " + bitDepth + "-bit / " + formatKhz(sampleRate) + " kHz";
+                }
+                return shortLbl;
+            case CATEGORY_ATMOS:
+            case CATEGORY_DOLBY: {
+                String tag = codecTag.isEmpty() ? (category == CATEGORY_ATMOS ? "E-AC-3 JOC" : "AC-3") : codecTag;
+                if (sampleRate > 0) {
+                    return shortLbl + " · " + tag + " · " + formatKhz(sampleRate) + " kHz";
+                }
+                return shortLbl + " · " + tag;
+            }
+            case CATEGORY_AAC:
+                if (sampleRate > 0) {
+                    return shortLbl + " · " + formatKhz(sampleRate) + " kHz";
+                }
+                return shortLbl;
+            default:
+                return shortLbl;
+        }
     }
 
     public static AudioFormatInfo probe(File mediaFile) {
@@ -87,13 +160,9 @@ public final class AudioFormatInfo {
         return fromFileName(fileName);
     }
 
-    /**
-     * Builds a concise quality distribution label for a list of tracks, e.g.
-     * {@code "2 Hi-Res · 5 ALAC · 3 全景声 · 1 AAC"}.
-     */
-    public static String formatQualityMix(List<TrackEntry> tracks) {
+    public static QualityCounts countByCategory(List<TrackEntry> tracks) {
         if (tracks == null || tracks.isEmpty()) {
-            return "";
+            return new QualityCounts(0, 0, 0, 0, 0, 0);
         }
         int hiRes = 0;
         int alac = 0;
@@ -124,13 +193,26 @@ public final class AudioFormatInfo {
                     break;
             }
         }
+        return new QualityCounts(hiRes, alac, atmos, dolby, aac, other);
+    }
+
+    /**
+     * Builds a concise quality distribution label for a list of tracks, e.g.
+     * {@code "2 Hi-Res · 5 ALAC · 3 Atmos · 1 AAC"} or {@code "2 Hi-Res · 5 ALAC · 3 全景声 · 1 AAC"}.
+     */
+    public static String formatQualityMix(List<TrackEntry> tracks) {
+        QualityCounts c = countByCategory(tracks);
+        if (c.total == 0) {
+            return "";
+        }
+        boolean zh = RinhaI18n.isChinese();
         StringBuilder sb = new StringBuilder();
-        appendCount(sb, hiRes, "Hi-Res");
-        appendCount(sb, alac, "ALAC");
-        appendCount(sb, atmos, "全景声");
-        appendCount(sb, dolby, "杜比");
-        appendCount(sb, aac, "AAC");
-        appendCount(sb, other, "其他");
+        appendCount(sb, c.hiRes, "Hi-Res");
+        appendCount(sb, c.alac, "ALAC");
+        appendCount(sb, c.atmos, zh ? "全景声" : "Atmos");
+        appendCount(sb, c.dolby, zh ? "杜比" : "Dolby");
+        appendCount(sb, c.aac, "AAC");
+        appendCount(sb, c.other, zh ? "其他" : "Other");
         return sb.toString();
     }
 
@@ -337,26 +419,14 @@ public final class AudioFormatInfo {
                 || lowerName.contains("gr4608")
                 || lowerName.contains("gr9216")
                 || lowerName.contains("hires");
-            String shortLbl = hiRes ? "Hi-Res ALAC" : "ALAC 无损";
-            String compact;
-            String detail;
-            if (bits > 0 && sr > 0) {
-                String khz = formatKhz(sr);
-                compact = (hiRes ? "Hi-Res " : "ALAC ") + bits + "/" + khz + "kHz";
-                detail = shortLbl + " · " + bits + "-bit / " + khz + " kHz";
-            } else {
-                compact = shortLbl;
-                detail = shortLbl;
-            }
             return new AudioFormatInfo(
                 "alac",
                 hiRes ? CATEGORY_HIRES_ALAC : CATEGORY_ALAC,
-                shortLbl,
-                compact,
-                detail,
+                "ALAC",
                 bits,
                 sr,
-                ch
+                ch,
+                false
             );
         }
 
@@ -367,46 +437,36 @@ public final class AudioFormatInfo {
                 || lowerName.contains("atmos")
                 || lowerName.contains("joc")
                 || lowerName.contains("ec3");
-            String shortLbl = isAtmos ? "杜比全景声" : "杜比音效";
-            String codecTag;
+            String tag;
             if ("ec-3".equals(lowerCodec)) {
-                codecTag = (dec3HasJoc || isAtmos) ? "E-AC-3 JOC" : "E-AC-3";
+                tag = (dec3HasJoc || isAtmos) ? "E-AC-3 JOC" : "E-AC-3";
             } else if ("ac-4".equals(lowerCodec)) {
-                codecTag = "AC-4";
+                tag = "AC-4";
             } else {
-                codecTag = "AC-3";
+                tag = "AC-3";
             }
             int sr = sampleRate > 0 ? sampleRate : (hasDec3 ? 48000 : 0);
-            String detail = sr > 0
-                ? (shortLbl + " · " + codecTag + " · " + formatKhz(sr) + " kHz")
-                : (shortLbl + " · " + codecTag);
             return new AudioFormatInfo(
                 lowerCodec,
                 isAtmos ? CATEGORY_ATMOS : CATEGORY_DOLBY,
-                shortLbl,
-                shortLbl,
-                detail,
+                tag,
                 0,
                 sr,
-                channels
+                channels,
+                false
             );
         }
 
         if ("mp4a".equals(lowerCodec)) {
             boolean isHeAac = lowerName.contains("aach") || lowerName.contains("heaac") || lowerName.contains("gr64");
-            String shortLbl = isHeAac ? "HE-AAC" : "AAC";
-            String detail = sampleRate > 0
-                ? (shortLbl + " · " + formatKhz(sampleRate) + " kHz")
-                : shortLbl;
             return new AudioFormatInfo(
                 "mp4a",
                 CATEGORY_AAC,
-                shortLbl,
-                shortLbl,
-                detail,
+                isHeAac ? "HE-AAC" : "AAC",
                 0,
                 sampleRate,
-                channels
+                channels,
+                isHeAac
             );
         }
 
@@ -448,24 +508,24 @@ public final class AudioFormatInfo {
         }
         String lower = fileName.toLowerCase(Locale.ROOT);
         if (lower.contains("gr4608") || lower.contains("gr9216") || lower.contains("gr2304") || lower.contains("hires")) {
-            return new AudioFormatInfo("alac", CATEGORY_HIRES_ALAC, "Hi-Res ALAC", "Hi-Res ALAC", "Hi-Res ALAC", 24, 0, 2);
+            return new AudioFormatInfo("alac", CATEGORY_HIRES_ALAC, "ALAC", 24, 0, 2, false);
         }
         if (lower.contains("alac") || lower.contains("gr1411") || lower.contains("lossless")) {
-            return new AudioFormatInfo("alac", CATEGORY_ALAC, "ALAC 无损", "ALAC 无损", "ALAC 无损", 16, 0, 2);
+            return new AudioFormatInfo("alac", CATEGORY_ALAC, "ALAC", 16, 0, 2, false);
         }
         if (lower.contains("ec3") || lower.contains("ec-3") || lower.contains("atmos")
             || lower.contains("joc") || lower.contains("gr768")) {
-            return new AudioFormatInfo("ec-3", CATEGORY_ATMOS, "杜比全景声", "杜比全景声", "杜比全景声 · E-AC-3 JOC", 0, 48000, 0);
+            return new AudioFormatInfo("ec-3", CATEGORY_ATMOS, "E-AC-3 JOC", 0, 48000, 0, false);
         }
         if (lower.contains("ac3") || lower.contains("ac-3") || lower.contains("gr384")) {
-            return new AudioFormatInfo("ac-3", CATEGORY_DOLBY, "杜比音效", "杜比音效", "杜比音效 · AC-3", 0, 48000, 0);
+            return new AudioFormatInfo("ac-3", CATEGORY_DOLBY, "AC-3", 0, 48000, 0, false);
         }
         if (lower.contains("aach") || lower.contains("heaac") || lower.contains("gr64")) {
-            return new AudioFormatInfo("mp4a", CATEGORY_AAC, "HE-AAC", "HE-AAC", "HE-AAC", 0, 0, 2);
+            return new AudioFormatInfo("mp4a", CATEGORY_AAC, "HE-AAC", 0, 0, 2, true);
         }
         if (lower.contains("aac") || lower.contains("mp4a") || lower.contains("gr256")
             || lower.contains("gr128") || lower.contains("256k")) {
-            return new AudioFormatInfo("mp4a", CATEGORY_AAC, "AAC", "AAC", "AAC", 0, 0, 2);
+            return new AudioFormatInfo("mp4a", CATEGORY_AAC, "AAC", 0, 0, 2, false);
         }
         return UNKNOWN;
     }

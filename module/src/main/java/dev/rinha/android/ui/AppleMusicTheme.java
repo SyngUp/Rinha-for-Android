@@ -22,11 +22,14 @@ public final class AppleMusicTheme {
 
     // Semantic Apple system accents.
     public static final int SYSTEM_GREEN = 0xFF11D964;
+    public static final int SYSTEM_GREEN_LIGHT = 0xFF0A8F42;
     public static final int SYSTEM_RED = 0xFFFF3B30;
     public static final int SYSTEM_BLUE_LIGHT = 0xFF0088FF;
     public static final int SYSTEM_BLUE_DARK = 0xFF0091FF;
     public static final int HIRES_GOLD_LIGHT = 0xFFB87900;
     public static final int HIRES_GOLD_DARK = 0xFFFFD60A;
+    public static final int INDIGO_LIGHT = 0xFF5856D6;
+    public static final int INDIGO_DARK = 0xFF7D7AFF;
 
     public final boolean dark;
     public final float density;
@@ -36,12 +39,15 @@ public final class AppleMusicTheme {
     public final int sheetBg;
     public final int sheetTopStroke;
     public final int cardBg;
+    public final int cardStroke;
     public final int elevatedBg;
     public final int inputBg;
     public final int fillTertiary;
     public final int fillQuaternary;
     public final int glassFill;
     public final int glassStroke;
+    public final int progressTrackBg;
+    public final int selectedRowBg;
 
     // Typography & Dividers
     public final int labelPrimary;
@@ -55,9 +61,12 @@ public final class AppleMusicTheme {
     public final int accent;
     public final int accentSoftBg;
     public final int brandRedSoftBg;
+    public final int greenFg;
     public final int greenSoftBg;
     public final int blueAccent;
     public final int blueSoftBg;
+    public final int indigoAccent;
+    public final int indigoSoftBg;
     public final int hiResAccent;
     public final int switchOffTrack;
     public final int switchThumb;
@@ -73,12 +82,15 @@ public final class AppleMusicTheme {
         int sheetBg,
         int sheetTopStroke,
         int cardBg,
+        int cardStroke,
         int elevatedBg,
         int inputBg,
         int fillTertiary,
         int fillQuaternary,
         int glassFill,
         int glassStroke,
+        int progressTrackBg,
+        int selectedRowBg,
         int labelPrimary,
         int labelSecondary,
         int labelTertiary,
@@ -88,9 +100,12 @@ public final class AppleMusicTheme {
         int accent,
         int accentSoftBg,
         int brandRedSoftBg,
+        int greenFg,
         int greenSoftBg,
         int blueAccent,
         int blueSoftBg,
+        int indigoAccent,
+        int indigoSoftBg,
         int hiResAccent,
         int switchOffTrack,
         int switchThumb,
@@ -105,12 +120,15 @@ public final class AppleMusicTheme {
         this.sheetBg = sheetBg;
         this.sheetTopStroke = sheetTopStroke;
         this.cardBg = cardBg;
+        this.cardStroke = cardStroke;
         this.elevatedBg = elevatedBg;
         this.inputBg = inputBg;
         this.fillTertiary = fillTertiary;
         this.fillQuaternary = fillQuaternary;
         this.glassFill = glassFill;
         this.glassStroke = glassStroke;
+        this.progressTrackBg = progressTrackBg;
+        this.selectedRowBg = selectedRowBg;
         this.labelPrimary = labelPrimary;
         this.labelSecondary = labelSecondary;
         this.labelTertiary = labelTertiary;
@@ -120,9 +138,12 @@ public final class AppleMusicTheme {
         this.accent = accent;
         this.accentSoftBg = accentSoftBg;
         this.brandRedSoftBg = brandRedSoftBg;
+        this.greenFg = greenFg;
         this.greenSoftBg = greenSoftBg;
         this.blueAccent = blueAccent;
         this.blueSoftBg = blueSoftBg;
+        this.indigoAccent = indigoAccent;
+        this.indigoSoftBg = indigoSoftBg;
         this.hiResAccent = hiResAccent;
         this.switchOffTrack = switchOffTrack;
         this.switchThumb = switchThumb;
@@ -170,12 +191,15 @@ public final class AppleMusicTheme {
                 0xFF121214, // Floating sheet elevated subtly above OLED black
                 0x24FFFFFF,
                 card,
+                0x14FFFFFF, // Razor-thin OLED depth rim
                 elevated,
                 0xFF28282B,
                 0x3D767680,
                 0x2E767680,
                 0xCC242426,
                 0x2EFFFFFF,
+                0x24FFFFFF,
+                withAlpha(resolvedAccent, 0x1A),
                 primaryText,
                 secondaryText,
                 tertiaryText,
@@ -185,9 +209,12 @@ public final class AppleMusicTheme {
                 resolvedAccent,
                 withAlpha(resolvedAccent, 0x2E),
                 withAlpha(BRAND_RED, 0x2E),
+                SYSTEM_GREEN,
                 withAlpha(SYSTEM_GREEN, 0x28),
                 blue,
                 withAlpha(blue, 0x2B),
+                INDIGO_DARK,
+                withAlpha(INDIGO_DARK, 0x2B),
                 HIRES_GOLD_DARK,
                 0xFF343438,
                 0xFFFFFFFF,
@@ -209,15 +236,18 @@ public final class AppleMusicTheme {
                 false,
                 d,
                 canvas,
-                0xFFFFFFFF, // Pure white sheet with #F2F2F7 grouped cards matching AM 7.0.3 Light Settings
+                0xFFFFFFFF,
                 0x14000000,
                 card,
+                0x0D000000,
                 0xFFFFFFFF,
                 0xFFFFFFFF,
                 0x1F767680,
                 0x14747480,
                 0xEBFFFFFF,
                 0x1A000000,
+                0x14000000,
+                withAlpha(resolvedAccent, 0x10),
                 primaryText,
                 secondaryText,
                 tertiaryText,
@@ -227,9 +257,12 @@ public final class AppleMusicTheme {
                 resolvedAccent,
                 withAlpha(resolvedAccent, 0x1F),
                 withAlpha(BRAND_RED, 0x1C),
+                SYSTEM_GREEN_LIGHT,
                 withAlpha(0xFF0FA84E, 0x1C),
                 blue,
                 withAlpha(blue, 0x1C),
+                INDIGO_LIGHT,
+                withAlpha(INDIGO_LIGHT, 0x1C),
                 HIRES_GOLD_LIGHT,
                 0xFFD4D4DA,
                 0xFFFFFFFF,

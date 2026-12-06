@@ -1,5 +1,6 @@
 package dev.rinha.android.model;
 
+import dev.rinha.android.i18n.RinhaI18n;
 import java.io.File;
 import java.util.Collections;
 import java.util.HashSet;
@@ -14,12 +15,23 @@ public final class TrackMetadata {
         0, "", "", Collections.emptySet(), "", ""
     );
 
-    public static final TrackMetadata SAMPLE_PREVIEW = new TrackMetadata(
+    public static final TrackMetadata SAMPLE_PREVIEW_ZH = new TrackMetadata(
         0L, 0L, 0L, 0L,
         "曲目名", "专辑名", "艺术家", "艺术家",
         1, 10, 1, 1,
         2026, "", "", Collections.emptySet(), "", ""
     );
+
+    public static final TrackMetadata SAMPLE_PREVIEW_EN = new TrackMetadata(
+        0L, 0L, 0L, 0L,
+        "Track Title", "Album Name", "Artist", "Artist",
+        1, 10, 1, 1,
+        2026, "", "", Collections.emptySet(), "", ""
+    );
+
+    public static TrackMetadata samplePreview() {
+        return RinhaI18n.isChinese() ? SAMPLE_PREVIEW_ZH : SAMPLE_PREVIEW_EN;
+    }
 
     public final long itemPid;
     public final long albumPid;

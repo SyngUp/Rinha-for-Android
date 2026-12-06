@@ -1,5 +1,8 @@
 package dev.rinha.android.storage;
 
+import dev.rinha.android.i18n.AppLanguage;
+import dev.rinha.android.i18n.RinhaI18n;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.runtime.ModuleContext;
 import dev.rinha.android.model.DownloadQualityPreset;
 import dev.rinha.android.model.LyricsEmbedMode;
@@ -24,6 +27,7 @@ public final class ModuleConfigStore {
     private static final String KEY_LYRICS_SYLLABLE = "lyrics-syllable";
     private static final String KEY_LYRICS_TRANSLATION = "lyrics-translation";
     private static final String KEY_LYRICS_PRONUNCIATION = "lyrics-pronunciation";
+    private static final String KEY_LANGUAGE = "ui-language";
     private static final String LEGACY_DOWNLOAD_DIR = "/sdcard/Download";
 
     private final ModuleContext runtime;
@@ -40,6 +44,7 @@ public final class ModuleConfigStore {
     private volatile boolean cachedLyricsSyllable;
     private volatile boolean cachedLyricsTranslation;
     private volatile boolean cachedLyricsPronunciation;
+    private volatile AppLanguage cachedLanguage;
 
     public ModuleConfigStore(ModuleContext runtime) {
         this.runtime = runtime;
@@ -69,6 +74,11 @@ public final class ModuleConfigStore {
         this.cachedLyricsSyllable = "true".equalsIgnoreCase(readString(KEY_LYRICS_SYLLABLE, "false"));
         this.cachedLyricsTranslation = !"false".equalsIgnoreCase(readString(KEY_LYRICS_TRANSLATION, "true"));
         this.cachedLyricsPronunciation = "true".equalsIgnoreCase(readString(KEY_LYRICS_PRONUNCIATION, "false"));
+        this.cachedLanguage = AppLanguage.fromId(
+            readString(KEY_LANGUAGE, AppLanguage.SYSTEM.id),
+            AppLanguage.SYSTEM
+        );
+        RinhaI18n.setConfiguredLanguage(this.cachedLanguage);
     }
 
     public void addListener(Runnable listener) {
@@ -233,31 +243,43 @@ public final class ModuleConfigStore {
         notifyChanged();
     }
 
+    public AppLanguage getLanguage() {
+        return cachedLanguage;
+    }
+
+    public void setLanguage(AppLanguage language) {
+        AppLanguage normalized = language == null ? AppLanguage.SYSTEM : language;
+        if (normalized == cachedLanguage) {
+            return;
+        }
+        cachedLanguage = normalized;
+        RinhaI18n.setConfiguredLanguage(normalized);
+        writeString(KEY_LANGUAGE, normalized.id);
+        notifyChanged();
+    }
+
     public String lyricsSummary() {
         if (cachedLyricsEmbedMode == LyricsEmbedMode.OFF) {
-            return "不嵌入歌词";
+            return RinhaStrings.configLyricsOff();
         }
         if (cachedLyricsEmbedMode == LyricsEmbedMode.TTML) {
-            return "TTML 原文";
+            return RinhaStrings.configLyricsTtml();
         }
-        StringBuilder sb = new StringBuilder(cachedLyricsSyllable ? "逐字 LRC" : "逐行 LRC");
-        if (cachedLyricsTranslation) {
-            sb.append(" + 翻译");
-        }
-        if (cachedLyricsPronunciation) {
-            sb.append(" + 音译");
-        }
-        return sb.toString();
+        return RinhaStrings.configLyricsLrc(
+            cachedLyricsSyllable,
+            cachedLyricsTranslation,
+            cachedLyricsPronunciation
+        );
     }
 
     public String downloadQualitySummary() {
         if (cachedAskDownloadQuality) {
-            return "下载时询问音质（上次：" + cachedLastDownloadQuality.shortLabel + "）";
+            return RinhaStrings.configQualityAskSummary(cachedLastDownloadQuality.shortLabel());
         }
         if (cachedDefaultDownloadQuality == DownloadQualityPreset.FOLLOW_APP) {
-            return "固定音质：跟随原生设置";
+            return RinhaStrings.configQualityFollowSummary();
         }
-        return "固定音质：" + cachedDefaultDownloadQuality.shortLabel;
+        return RinhaStrings.configQualityFixedSummary(cachedDefaultDownloadQuality.shortLabel());
     }
 
     public String compactDirectoryLabel() {

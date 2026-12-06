@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import dev.rinha.android.ModuleBuildInfo;
 import dev.rinha.android.export.ExportCoordinator;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.runtime.HookRegistration;
 import dev.rinha.android.runtime.MethodCall;
 import dev.rinha.android.runtime.MethodHook;
@@ -71,7 +72,7 @@ public final class SettingsEntryHook implements ModuleFeature {
 
     @Override
     public String displayName() {
-        return "Apple Music 设置主页面入口";
+        return RinhaStrings.featureSettingsEntryName();
     }
 
     @Override
@@ -81,7 +82,7 @@ public final class SettingsEntryHook implements ModuleFeature {
 
     @Override
     public String statusSummary() {
-        return installed ? "已注入设置主界面（与 AM++ 零冲突）" : "未激活";
+        return installed ? RinhaStrings.featureSettingsEntryActive() : RinhaStrings.featureInactive();
     }
 
     @Override
@@ -162,11 +163,11 @@ public final class SettingsEntryHook implements ModuleFeature {
             new RinhaEntryHandler(contract.kotlinUnit, this::openModuleHub, runtime)
         );
         String qualityTag = configStore.isAskDownloadQuality()
-            ? "下载询问"
-            : configStore.getDefaultDownloadQuality().shortLabel;
+            ? RinhaStrings.settingsRowAskTag()
+            : configStore.getDefaultDownloadQuality().shortLabel();
         String subtitle = qualityTag + " · " + configStore.compactDirectoryLabel();
         Object row = contract.actionCtor.newInstance(
-            "Rinha 增强",
+            RinhaStrings.settingsRowTitle(),
             subtitle,
             true,
             "v" + ModuleBuildInfo.VERSION_NAME,
@@ -212,7 +213,7 @@ public final class SettingsEntryHook implements ModuleFeature {
         mainHandler.post(() -> {
             Activity activity = runtime.getActivityTracker().getResumedActivity();
             if (activity == null) {
-                coordinator.postUserFeedback("无法打开 Rinha 面板：未获取到当前界面");
+                coordinator.postUserFeedback(RinhaStrings.errOpenHubNoActivity());
                 return;
             }
             boolean nativeAtmos = downloadQualityHook != null

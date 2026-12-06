@@ -2,6 +2,7 @@ package dev.rinha.android.storage;
 
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.runtime.ModuleContext;
 import dev.rinha.android.lyrics.LyricsCrypto;
 import dev.rinha.android.model.ScanResult;
@@ -91,7 +92,7 @@ public final class AppleMusicScanner {
         File root = resolveHlsRoot();
         String androidId = safeReadAndroidId();
         if (root == null) {
-            String message = "无法读取 HLS 目录: " + PRIVATE_HLS_DIR + "\n请先在 Apple Music 中下载至少一首歌曲。";
+            String message = RinhaStrings.scannerUnavailable(PRIVATE_HLS_DIR);
             runtime.log("HLS directory unavailable: " + PRIVATE_HLS_DIR, null);
             return new ScanResult(null, androidId, 0, 0, new ArrayList<>(), message);
         }
@@ -141,12 +142,14 @@ public final class AppleMusicScanner {
 
         tracks.sort(TRACK_ORDER);
 
-        String summary = "android_id: " + (androidId.isEmpty() ? "读取失败" : maskId(androidId))
-            + "\n扫描目录: " + root.getAbsolutePath()
-            + "\n扫描文件: " + allFiles.size()
-            + " | 媒体: " + mediaFiles.size()
-            + " | 可导出: " + tracks.size()
-            + " | 离线歌词: " + lyricsFound;
+        String summary = RinhaStrings.scannerSummary(
+            androidId.isEmpty() ? RinhaStrings.scannerReadFailed() : maskId(androidId),
+            root.getAbsolutePath(),
+            allFiles.size(),
+            mediaFiles.size(),
+            tracks.size(),
+            lyricsFound
+        );
 
         runtime.log(
             "HLS scan complete: root=" + root.getAbsolutePath()
@@ -607,7 +610,7 @@ public final class AppleMusicScanner {
 
     private static String maskId(String id) {
         if (id.length() <= 8) {
-            return "已读取 (" + id.length() + " chars)";
+            return RinhaStrings.scannerIdLoaded(id.length());
         }
         return id.substring(0, 4) + "…" + id.substring(id.length() - 4);
     }

@@ -1,5 +1,6 @@
 package dev.rinha.android.model;
 
+import dev.rinha.android.i18n.RinhaI18n;
 import java.util.Arrays;
 import java.util.List;
 
@@ -7,18 +8,30 @@ import java.util.List;
  * Controls how lyrics are embedded into exported M4A files (iTunes {@code ©lyr} atom).
  */
 public enum LyricsEmbedMode {
-    LRC("lrc", "LRC 歌词", "标准时间轴 LRC（主流播放器通用）"),
-    TTML("ttml", "TTML 原文", "Apple Music 原始 TTML XML（含逐字/翻译元数据）"),
-    OFF("off", "不嵌入", "导出 M4A 时不写入歌词标签");
+    LRC("lrc", "LRC", "LRC 歌词", "Standard timed LRC (widely supported by players)", "标准时间轴 LRC（主流播放器通用）"),
+    TTML("ttml", "Raw TTML", "TTML 原文", "Original Apple Music TTML XML (word timing & metadata)", "Apple Music 原始 TTML XML（含逐字/翻译元数据）"),
+    OFF("off", "Off", "不嵌入", "Do not embed lyrics tags into exported M4A", "导出 M4A 时不写入歌词标签");
 
     public final String id;
-    public final String label;
-    public final String description;
+    private final String labelEn;
+    private final String labelZh;
+    private final String descEn;
+    private final String descZh;
 
-    LyricsEmbedMode(String id, String label, String description) {
+    LyricsEmbedMode(String id, String labelEn, String labelZh, String descEn, String descZh) {
         this.id = id;
-        this.label = label;
-        this.description = description;
+        this.labelEn = labelEn;
+        this.labelZh = labelZh;
+        this.descEn = descEn;
+        this.descZh = descZh;
+    }
+
+    public String label() {
+        return RinhaI18n.pick(labelEn, labelZh);
+    }
+
+    public String description() {
+        return RinhaI18n.pick(descEn, descZh);
     }
 
     public boolean isEnabled() {

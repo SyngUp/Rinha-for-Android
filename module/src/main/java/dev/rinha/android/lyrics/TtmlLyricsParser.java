@@ -1,5 +1,7 @@
 package dev.rinha.android.lyrics;
 
+import dev.rinha.android.i18n.RinhaI18n;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.model.LyricsEmbedMode;
 import java.io.StringReader;
 import java.util.ArrayList;
@@ -136,21 +138,21 @@ public final class TtmlLyricsParser {
         public String describe() {
             String timingLabel;
             if ("Word".equalsIgnoreCase(timing)) {
-                timingLabel = "逐字歌词";
+                timingLabel = RinhaStrings.lyricsTimingWord();
             } else if ("Line".equalsIgnoreCase(timing)) {
-                timingLabel = "逐行歌词";
+                timingLabel = RinhaStrings.lyricsTimingLine();
             } else {
-                timingLabel = "纯文本歌词";
+                timingLabel = RinhaStrings.lyricsTimingPlain();
             }
             StringBuilder sb = new StringBuilder(timingLabel);
             if (hasTranslation) {
-                sb.append(" · 含翻译");
+                sb.append(RinhaStrings.lyricsHasTranslation());
             }
             if (hasPronunciation) {
-                sb.append(" · 含音译");
+                sb.append(RinhaStrings.lyricsHasPronunciation());
             }
             if (!lines.isEmpty()) {
-                sb.append(" · ").append(lines.size()).append(" 行");
+                sb.append(" · ").append(RinhaI18n.countLines(lines.size()));
             }
             return sb.toString();
         }

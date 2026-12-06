@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import dev.rinha.android.NativeRinha;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.lyrics.LyricsResolver;
 import dev.rinha.android.model.LyricsEmbedMode;
 import dev.rinha.android.model.ScanResult;
@@ -154,11 +155,11 @@ public final class TrackExporter {
         ProgressListener progress
     ) throws Exception {
         if (tracks == null || tracks.isEmpty()) {
-            throw new IOException("没有可导出的已下载曲目");
+            throw new IOException(RinhaStrings.errNoDownloadedTracks());
         }
         String androidId = scanner.readAndroidId();
         if (androidId.isEmpty()) {
-            throw new IOException("未能从 ams_stable_identifier_prefs.xml 读取设备标识");
+            throw new IOException(RinhaStrings.errMissingAndroidId());
         }
 
         File rootDir = new File(options.outputDirectoryPath);
@@ -303,7 +304,7 @@ public final class TrackExporter {
 
         Uri inserted = resolver.insert(loc.collectionUri, values);
         if (inserted == null) {
-            throw new IOException("MediaStore 无法创建文件: " + loc.relativePath + loc.displayName);
+            throw new IOException(RinhaStrings.errMediaStoreCreate(loc.relativePath + loc.displayName));
         }
 
         try {
@@ -311,7 +312,7 @@ public final class TrackExporter {
             long exportedBytes;
             try (ParcelFileDescriptor pfd = resolver.openFileDescriptor(inserted, "w")) {
                 if (pfd == null) {
-                    throw new IOException("MediaStore 无法打开文件描述符");
+                    throw new IOException(RinhaStrings.errMediaStoreFd());
                 }
                 result = NativeRinha.decryptToFd(
                     runtime,
@@ -323,7 +324,7 @@ public final class TrackExporter {
                     lyricsText
                 );
                 if (result == null || result.startsWith("error:")) {
-                    throw new IOException(result == null ? "rinha JNI 未返回结果" : result);
+                    throw new IOException(result == null ? RinhaStrings.errJniNoResult() : result);
                 }
                 exportedBytes = NativeRinha.parseExportedBytes(result);
                 if (exportedBytes <= 0) {
@@ -338,7 +339,7 @@ public final class TrackExporter {
             }
 
             if (exportedBytes <= 0) {
-                throw new IOException("导出结果为空");
+                throw new IOException(RinhaStrings.errEmptyExport());
             }
 
             ContentValues done = new ContentValues();
@@ -379,13 +380,13 @@ public final class TrackExporter {
                 lyricsText
             );
             if (result == null || result.startsWith("error:") || !stageFile.isFile() || stageFile.length() == 0) {
-                throw new IOException(result == null ? "rinha JNI 未返回结果" : result);
+                throw new IOException(result == null ? RinhaStrings.errJniNoResult() : result);
             }
             long exportedBytes = stageFile.length();
             try (InputStream in = new FileInputStream(stageFile);
                  OutputStream out = resolver.openOutputStream(inserted, "w")) {
                 if (out == null) {
-                    throw new IOException("MediaStore 无法打开输出流");
+                    throw new IOException(RinhaStrings.errMediaStoreStream());
                 }
                 byte[] buf = new byte[256 * 1024];
                 int n;
@@ -418,7 +419,7 @@ public final class TrackExporter {
     ) throws IOException {
         File parentDir = target.getParentFile();
         if (parentDir != null && !parentDir.isDirectory() && !parentDir.mkdirs()) {
-            throw new IOException("无法创建导出目录: " + parentDir.getAbsolutePath());
+            throw new IOException(RinhaStrings.errCreateDir(parentDir.getAbsolutePath()));
         }
         File partial = new File(parentDir, target.getName() + ".part");
         if (partial.exists()) {
@@ -435,7 +436,7 @@ public final class TrackExporter {
                 lyricsText
             );
             if (result == null || result.startsWith("error:") || !partial.isFile() || partial.length() == 0) {
-                throw new IOException(result == null ? "rinha JNI 未返回结果" : result);
+                throw new IOException(result == null ? RinhaStrings.errJniNoResult() : result);
             }
             long exportedBytes = partial.length();
             if (target.exists()) {
@@ -444,11 +445,11 @@ public final class TrackExporter {
                     return new DirectExportOutcome(result, target.length(), true);
                 }
                 if (!target.delete()) {
-                    throw new IOException("无法覆盖已有文件: " + target.getName());
+                    throw new IOException(RinhaStrings.errOverwriteFile(target.getName()));
                 }
             }
             if (!partial.renameTo(target)) {
-                throw new IOException("无法写入目标文件: " + target.getName());
+                throw new IOException(RinhaStrings.errWriteTargetFile(target.getName()));
             }
             return new DirectExportOutcome(result, exportedBytes, true);
         } catch (Throwable error) {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rinha for Android</string>
+    <string name="launcher_name">Rinha</string>
+    <string name="xposed_description">Rinha for Android：Apple Music 独立 Xposed 增强模块，支持下载音质选择（含非全景声设备解锁杜比全景声）、M4A 原样解密导出（完整标签、封面与离线歌词解密嵌入）及后续模块化能力扩展。</string>
+</resources>

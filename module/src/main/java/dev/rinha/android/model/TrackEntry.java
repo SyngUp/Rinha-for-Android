@@ -14,7 +14,6 @@ public final class TrackEntry {
     public final TrackMetadata metadata;
     public final long fileSizeBytes;
     public final AudioFormatInfo audioFormat;
-    public final String qualityLabel;
 
     public TrackEntry(File mediaFile, File contentKeyFile, TrackMetadata metadata) {
         this.mediaFile = mediaFile;
@@ -22,7 +21,10 @@ public final class TrackEntry {
         this.metadata = metadata == null ? TrackMetadata.EMPTY : metadata;
         this.fileSizeBytes = mediaFile != null && mediaFile.isFile() ? mediaFile.length() : 0L;
         this.audioFormat = AudioFormatInfo.probe(mediaFile);
-        this.qualityLabel = this.audioFormat.shortLabel;
+    }
+
+    public String qualityLabel() {
+        return audioFormat.shortLabel();
     }
 
     public String displayLabel() {

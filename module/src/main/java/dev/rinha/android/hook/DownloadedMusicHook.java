@@ -11,6 +11,7 @@ import dev.rinha.android.runtime.MethodObserver;
 import dev.rinha.android.runtime.ModuleContext;
 import dev.rinha.android.runtime.ModuleFeature;
 import dev.rinha.android.export.ExportCoordinator;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.model.AudioFormatInfo;
 import dev.rinha.android.model.ScanResult;
 import dev.rinha.android.model.TrackEntry;
@@ -188,7 +189,7 @@ public final class DownloadedMusicHook implements ModuleFeature {
 
     @Override
     public String displayName() {
-        return "已下载音乐 M4A 原样导出与歌词解密";
+        return RinhaStrings.featureDownloadedMusicName();
     }
 
     @Override
@@ -198,7 +199,7 @@ public final class DownloadedMusicHook implements ModuleFeature {
 
     @Override
     public String statusSummary() {
-        return installed ? "已集成到「已下载的音乐」页面" : "未激活";
+        return installed ? RinhaStrings.featureDownloadedMusicActive() : RinhaStrings.featureInactive();
     }
 
     @Override
@@ -417,12 +418,12 @@ public final class DownloadedMusicHook implements ModuleFeature {
 
         if (snap.exporting) {
             String title = snap.cancelling
-                ? "正在取消导出…"
-                : ("正在导出 (" + snap.currentIndex + "/" + Math.max(snap.totalCount, 1) + ")");
+                ? RinhaStrings.exportingCancellingTitle()
+                : RinhaStrings.exportingProgressTitle(snap.currentIndex, snap.totalCount);
             String subtitle = snap.currentTrackLabel.isEmpty()
-                ? "正在解密音轨并写入 M4A 标签…"
-                : (snap.currentTrackLabel + "\n点按取消导出");
-            String trailing = snap.cancelling ? "取消中" : "取消";
+                ? RinhaStrings.exportingDefaultSubtitle()
+                : RinhaStrings.exportingTapToCancel(snap.currentTrackLabel);
+            String trailing = snap.cancelling ? RinhaStrings.cancelling() : RinhaStrings.cancel();
             rows.add(newActionRow(
                 title,
                 subtitle,
@@ -435,28 +436,29 @@ public final class DownloadedMusicHook implements ModuleFeature {
             List<TrackEntry> selectedTracks = resolveSelectedTracks(vm, selectedKeys, allTracks, trackIndex);
             int selCount = selectedTracks.size();
             int selExported = coordinator.countExported(selectedTracks);
-            String title = selCount > 0
-                ? ("导出所选项目（" + selCount + " 首）")
-                : "导出所选项目";
+            String title = RinhaStrings.editExportTitle(selCount);
             String subtitle;
             if (selCount == 0) {
-                subtitle = "勾选下方曲目、专辑、艺人或「所有下载」后点按此处导出，不会删除原缓存";
+                subtitle = RinhaStrings.editExportEmptySub();
             } else if (selExported == selCount) {
-                subtitle = "所选 " + selCount + " 首均已导出 · 点按可重新导出覆盖";
+                subtitle = RinhaStrings.editExportAllDoneSub(selCount);
             } else {
-                subtitle = "待导出 " + (selCount - selExported) + " 首，已导出 " + selExported
-                    + " 首 · 保存至 " + configStore.compactDirectoryLabel();
+                subtitle = RinhaStrings.editExportPendingSub(
+                    selCount - selExported,
+                    selExported,
+                    configStore.compactDirectoryLabel()
+                );
             }
             final List<TrackEntry> tracksToExport = selectedTracks;
             rows.add(newActionRow(
                 title,
                 subtitle,
                 selCount > 0,
-                selCount > 0 ? "导出" : null,
+                selCount > 0 ? RinhaStrings.exportVerb() : null,
                 null,
                 () -> triggerScopedExport(
                     vm,
-                    "所选 " + tracksToExport.size() + " 首",
+                    RinhaStrings.scopeSelectedLabel(tracksToExport.size()),
                     tracksToExport,
                     true
                 )
@@ -473,28 +475,29 @@ public final class DownloadedMusicHook implements ModuleFeature {
             String trailing;
             boolean enabled;
             if (snap.scanning && snap.scanResult == null) {
-                subtitle = "正在扫描 Apple Music 离线缓存…";
-                trailing = "扫描中";
+                subtitle = RinhaStrings.scanningCacheSub();
+                trailing = RinhaStrings.scanning();
                 enabled = false;
             } else if (total == 0) {
                 subtitle = isMainPage
-                    ? "未检测到已下载的 HLS 音频缓存，点按重新扫描"
-                    : "未匹配到此页面的离线缓存，点按重新扫描";
-                trailing = "刷新";
+                    ? RinhaStrings.noCacheMainSub()
+                    : RinhaStrings.noCachePageSub();
+                trailing = RinhaStrings.refresh();
                 enabled = true;
             } else if (pending == 0) {
-                subtitle = "全部 " + total + " 首已导出至 " + configStore.compactDirectoryLabel() + " · 点按可重新导出";
-                trailing = "已导出 ✓";
+                subtitle = RinhaStrings.allExportedSub(total, configStore.compactDirectoryLabel());
+                trailing = RinhaStrings.exportedCheck();
                 enabled = true;
             } else {
                 String mix = AudioFormatInfo.formatQualityMix(pageTracks);
-                String mixPart = mix.isEmpty() ? "" : ("（" + mix + "）");
-                if (exported > 0) {
-                    subtitle = "待导出 " + pending + " 首 · 已导出 " + exported + "/" + total + " 首" + mixPart;
-                } else {
-                    subtitle = "可导出 " + total + " 首" + mixPart + " · 保存至 " + configStore.compactDirectoryLabel();
-                }
-                trailing = "导出";
+                subtitle = RinhaStrings.pendingExportSub(
+                    pending,
+                    exported,
+                    total,
+                    mix,
+                    configStore.compactDirectoryLabel()
+                );
+                trailing = RinhaStrings.exportVerb();
                 enabled = true;
             }
 
@@ -515,14 +518,16 @@ public final class DownloadedMusicHook implements ModuleFeature {
             ));
 
             if (isMainPage) {
-                String folderMode = configStore.isOrganizeByFolder() ? "分目录" : "平铺";
-                String overwriteMode = configStore.isOverwriteExisting() ? " · 覆盖已有" : "";
+                String folderMode = configStore.isOrganizeByFolder()
+                    ? RinhaStrings.folderModeOrganized()
+                    : RinhaStrings.folderModeFlat();
+                String overwriteMode = configStore.isOverwriteExisting() ? RinhaStrings.overwriteTag() : "";
                 rows.add(newActionRow(
-                    "下载音质与导出设置",
+                    RinhaStrings.rowSettingsTitle(),
                     configStore.downloadQualitySummary()
                         + "\n" + configStore.compactDirectoryLabel() + " · " + folderMode + overwriteMode,
                     true,
-                    "配置",
+                    RinhaStrings.configure(),
                     null,
                     () -> openSettingsSheet(vm)
                 ));
@@ -532,10 +537,10 @@ public final class DownloadedMusicHook implements ModuleFeature {
         if (!snap.lastNotice.isEmpty()) {
             footerText = snap.lastNotice;
         } else if (isMainPage && !isEditMode) {
-            footerText = "只读解密离线缓存，原样保留原始音质（ALAC / 全景声 / AAC）并内嵌元数据与封面；点按右上角编辑可多选导出。";
+            footerText = RinhaStrings.exportCategoryFooter();
         }
 
-        return newCategory("音频导出", rows, footerText);
+        return newCategory(RinhaStrings.exportCategoryTitle(), rows, footerText);
     }
 
     private Object enrichNativeCategory(
@@ -577,8 +582,8 @@ public final class DownloadedMusicHook implements ModuleFeature {
                     int exportedCount = coordinator.countExported(matched);
                     String origSub = (String) contract.actionSubtitle.get(origRow);
                     String badge = exportedCount == matched.size()
-                        ? "已全部导出 ✓"
-                        : (exportedCount > 0 ? ("已导出 " + exportedCount + "/" + matched.size()) : null);
+                        ? RinhaStrings.allExportedCheck()
+                        : (exportedCount > 0 ? RinhaStrings.containerExportedPartial(exportedCount, matched.size()) : null);
                     if (badge != null) {
                         String combinedSub = (origSub == null || origSub.isEmpty())
                             ? badge
@@ -611,15 +616,15 @@ public final class DownloadedMusicHook implements ModuleFeature {
                         && matchedTrack.mediaFile.getAbsolutePath().equals(snap.currentMediaPath);
 
                     String badge = matchedTrack.audioFormat != null
-                        ? matchedTrack.audioFormat.compactBadge
-                        : matchedTrack.qualityLabel;
+                        ? matchedTrack.audioFormat.compactBadge()
+                        : matchedTrack.qualityLabel();
                     String subtitle;
                     if (isCurrentExporting) {
-                        subtitle = badge + " · 导出中…";
+                        subtitle = badge + " · " + RinhaStrings.songExportingSuffix();
                     } else if (exported) {
-                        subtitle = badge + " · 已导出 ✓";
+                        subtitle = badge + " · " + RinhaStrings.exportedCheck();
                     } else {
-                        subtitle = badge + " · 点按导出";
+                        subtitle = badge + " · " + RinhaStrings.songTapToExportSuffix();
                     }
 
                     final TrackEntry trackFinal = matchedTrack;
@@ -672,7 +677,7 @@ public final class DownloadedMusicHook implements ModuleFeature {
         boolean exitEditModeOnFinish
     ) {
         if (tracks == null || tracks.isEmpty()) {
-            coordinator.postUserFeedback("未找到匹配的离线缓存文件");
+            coordinator.postUserFeedback(RinhaStrings.errNoMatchedCache());
             return;
         }
         Runnable onFinish = exitEditModeOnFinish ? () -> exitEditModeSafely(vm) : null;
@@ -696,7 +701,7 @@ public final class DownloadedMusicHook implements ModuleFeature {
     private void openSettingsSheet(Object vm) {
         Activity activity = resolveActivity(vm);
         if (activity == null) {
-            coordinator.postUserFeedback("无法打开设置弹窗，请在「设置 → Rinha 增强」中配置");
+            coordinator.postUserFeedback(RinhaStrings.errOpenSettingsHint());
             return;
         }
         boolean nativeAtmos = DownloadQualityHook.probeNativeAtmosSupport(runtime.getHostClassLoader());
@@ -806,39 +811,37 @@ public final class DownloadedMusicHook implements ModuleFeature {
 
     private static String buildScopeActionTitle(boolean isMainPage, int contentType, String pageTitle) {
         if (isMainPage) {
-            return "导出全部已下载音乐";
+            return RinhaStrings.scopeActionAll();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_ARTIST) {
-            return pageTitle != null && !pageTitle.isEmpty()
-                ? ("导出「" + pageTitle + "」全部歌曲")
-                : "导出此艺人全部歌曲";
+            return RinhaStrings.scopeActionArtist(pageTitle);
         }
         if (contentType == TrackEntry.CONTENT_TYPE_ALBUM) {
-            return "导出此专辑全部歌曲";
+            return RinhaStrings.scopeActionAlbum();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_PLAYLIST) {
-            return "导出此播放列表全部歌曲";
+            return RinhaStrings.scopeActionPlaylist();
         }
-        return "导出当前页面全部歌曲";
+        return RinhaStrings.scopeActionPage();
     }
 
     private static String buildScopeShortLabel(boolean isMainPage, int contentType, String pageTitle) {
         if (isMainPage) {
-            return "全部已下载";
+            return RinhaStrings.scopeShortAll();
         }
         if (pageTitle != null && !pageTitle.trim().isEmpty()) {
             return pageTitle.trim();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_ARTIST) {
-            return "当前艺人";
+            return RinhaStrings.scopeShortArtist();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_ALBUM) {
-            return "当前专辑";
+            return RinhaStrings.scopeShortAlbum();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_PLAYLIST) {
-            return "当前播放列表";
+            return RinhaStrings.scopeShortPlaylist();
         }
-        return "当前页面";
+        return RinhaStrings.scopeShortPage();
     }
 
     private Object newCategory(String title, List<Object> items, CharSequence footer) throws Exception {

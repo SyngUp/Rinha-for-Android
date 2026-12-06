@@ -1,5 +1,6 @@
 package dev.rinha.android.model;
 
+import dev.rinha.android.i18n.RinhaI18n;
 import java.util.List;
 import java.util.Locale;
 
@@ -365,19 +366,32 @@ public final class HlsVariantSelector {
     public static String formatSummary(VariantCandidate<?> v, int qualityCode) {
         int kbps = v.bitrate > 0 ? Math.round(v.bitrate / 1000.0f) : 0;
         String sr = formatSampleRate(v.sampleRate);
+        boolean zh = RinhaI18n.isChinese();
         switch (qualityCode) {
-            case AUDIO_QUALITY_DOLBY_ATMOS:
-                return kbps > 0 ? ("杜比全景声 (" + kbps + " kbps)") : "杜比全景声";
-            case AUDIO_QUALITY_HI_RES_LOSSLESS:
-                return !sr.isEmpty() ? ("Hi-Res 无损 (" + sr + ")") : "Hi-Res 无损";
-            case AUDIO_QUALITY_LOSSLESS:
-                return !sr.isEmpty() ? ("无损 ALAC (" + sr + ")") : "无损 ALAC";
-            case AUDIO_QUALITY_HIGH_EFFICIENCY:
-                return kbps > 0 ? ("高效 HE-AAC (" + kbps + " kbps)") : "高效 HE-AAC";
-            case AUDIO_QUALITY_DOLBY_AUDIO:
-                return kbps > 0 ? ("杜比音频 (" + kbps + " kbps)") : "杜比音频";
-            default:
-                return kbps > 0 ? ("高质量 AAC (" + kbps + " kbps)") : "高质量 AAC";
+            case AUDIO_QUALITY_DOLBY_ATMOS: {
+                String name = zh ? "杜比全景声" : "Dolby Atmos";
+                return kbps > 0 ? (name + " (" + kbps + " kbps)") : name;
+            }
+            case AUDIO_QUALITY_HI_RES_LOSSLESS: {
+                String name = zh ? "Hi-Res 无损" : "Hi-Res Lossless";
+                return !sr.isEmpty() ? (name + " (" + sr + ")") : name;
+            }
+            case AUDIO_QUALITY_LOSSLESS: {
+                String name = zh ? "无损 ALAC" : "Lossless ALAC";
+                return !sr.isEmpty() ? (name + " (" + sr + ")") : name;
+            }
+            case AUDIO_QUALITY_HIGH_EFFICIENCY: {
+                String name = zh ? "高效 HE-AAC" : "High Efficiency HE-AAC";
+                return kbps > 0 ? (name + " (" + kbps + " kbps)") : name;
+            }
+            case AUDIO_QUALITY_DOLBY_AUDIO: {
+                String name = zh ? "杜比音频" : "Dolby Audio";
+                return kbps > 0 ? (name + " (" + kbps + " kbps)") : name;
+            }
+            default: {
+                String name = zh ? "高质量 AAC" : "High Quality AAC";
+                return kbps > 0 ? (name + " (" + kbps + " kbps)") : name;
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.rinha.android.model;
 
+import dev.rinha.android.i18n.RinhaI18n;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -11,43 +12,55 @@ public enum DownloadQualityPreset {
     FOLLOW_APP(
         "follow_app",
         -1,
-        "跟随原生设置",
-        "跟随原生",
+        "Follow Apple Music", "跟随原生设置",
+        "Native", "跟随原生",
+        "Native", "跟随原生",
+        "Use Apple Music's Audio Quality & Dolby Atmos download settings",
         "沿用 Apple Music「音频质量」与杜比下载设置"
     ),
     DOLBY_ATMOS(
         "dolby_atmos",
         4,
-        "杜比全景声",
-        "杜比全景声",
+        "Dolby Atmos", "杜比全景声",
+        "Dolby Atmos", "杜比全景声",
+        "Atmos", "杜比全景声",
+        "E-AC-3 JOC · Spatial Audio (unlocked on non-Atmos devices)",
         "E-AC-3 JOC · 空间音频（非全景声设备可下载）"
     ),
     HI_RES_LOSSLESS(
         "hi_res_lossless",
         3,
-        "Hi-Res 无损",
-        "Hi-Res 无损",
+        "Hi-Res Lossless", "Hi-Res 无损",
+        "Hi-Res", "Hi-Res 无损",
+        "Hi-Res", "Hi-Res 无损",
+        "ALAC · Up to 24-bit / 192 kHz studio master lossless",
         "ALAC · 最高 24-bit / 192 kHz 母带级无损"
     ),
     LOSSLESS(
         "lossless",
         2,
-        "无损",
-        "无损 ALAC",
+        "Lossless", "无损",
+        "Lossless", "无损 ALAC",
+        "Lossless", "无损 ALAC",
+        "ALAC · Up to 24-bit / 48 kHz CD & studio lossless",
         "ALAC · 最高 24-bit / 48 kHz CD/高解析无损"
     ),
     HIGH_QUALITY(
         "high_quality",
         1,
-        "高质量",
-        "高质量 AAC",
+        "High Quality", "高质量",
+        "AAC 256", "高质量 AAC",
+        "AAC 256", "高质量 AAC",
+        "AAC · 256 kbps · Balanced file size & universal compatibility",
         "AAC · 256 kbps · 体积均衡、兼容性最佳"
     ),
     HIGH_EFFICIENCY(
         "high_efficiency",
         0,
-        "高效",
-        "高效 HE-AAC",
+        "High Efficiency", "高效",
+        "HE-AAC", "高效 HE-AAC",
+        "HE-AAC", "高效 HE-AAC",
+        "HE-AAC · 64 kbps · Minimal storage usage",
         "HE-AAC · 64 kbps · 极省空间"
     );
 
@@ -82,22 +95,53 @@ public enum DownloadQualityPreset {
 
     public final String id;
     public final int audioQualityCode;
-    public final String title;
-    public final String shortLabel;
-    public final String description;
+    private final String titleEn;
+    private final String titleZh;
+    private final String shortEn;
+    private final String shortZh;
+    private final String pillEn;
+    private final String pillZh;
+    private final String descEn;
+    private final String descZh;
 
     DownloadQualityPreset(
         String id,
         int audioQualityCode,
-        String title,
-        String shortLabel,
-        String description
+        String titleEn,
+        String titleZh,
+        String shortEn,
+        String shortZh,
+        String pillEn,
+        String pillZh,
+        String descEn,
+        String descZh
     ) {
         this.id = id;
         this.audioQualityCode = audioQualityCode;
-        this.title = title;
-        this.shortLabel = shortLabel;
-        this.description = description;
+        this.titleEn = titleEn;
+        this.titleZh = titleZh;
+        this.shortEn = shortEn;
+        this.shortZh = shortZh;
+        this.pillEn = pillEn;
+        this.pillZh = pillZh;
+        this.descEn = descEn;
+        this.descZh = descZh;
+    }
+
+    public String title() {
+        return RinhaI18n.pick(titleEn, titleZh);
+    }
+
+    public String shortLabel() {
+        return RinhaI18n.pick(shortEn, shortZh);
+    }
+
+    public String pillLabel() {
+        return RinhaI18n.pick(pillEn, pillZh);
+    }
+
+    public String description() {
+        return RinhaI18n.pick(descEn, descZh);
     }
 
     public boolean isOverride() {

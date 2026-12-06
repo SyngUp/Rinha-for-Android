@@ -16,6 +16,7 @@ import dev.rinha.android.runtime.MethodObserver;
 import dev.rinha.android.runtime.ModuleContext;
 import dev.rinha.android.runtime.ModuleFeature;
 import dev.rinha.android.export.ExportCoordinator;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.model.DownloadQualityPreset;
 import dev.rinha.android.model.HlsVariantSelector;
 import dev.rinha.android.model.TrackEntry;
@@ -119,7 +120,7 @@ public final class DownloadQualityHook implements ModuleFeature {
 
     @Override
     public String displayName() {
-        return "下载音质增强与杜比全景声解锁";
+        return RinhaStrings.featureDownloadQualityName();
     }
 
     @Override
@@ -130,11 +131,9 @@ public final class DownloadQualityHook implements ModuleFeature {
     @Override
     public String statusSummary() {
         if (!installed) {
-            return "未激活";
+            return RinhaStrings.featureInactive();
         }
-        return deviceNativeAtmos
-            ? "已激活（本机原生支持杜比全景声）"
-            : "已激活（已为非全景声设备解锁全景声下载）";
+        return RinhaStrings.featureDownloadQualityActive(deviceNativeAtmos);
     }
 
     @Override
@@ -412,8 +411,7 @@ public final class DownloadQualityHook implements ModuleFeature {
                     recordPendingOverride(summary, chosenPreset);
                     if (summary.isContainer && chosenPreset.isOverride()) {
                         coordinator.postUserFeedback(
-                            "已按「" + chosenPreset.shortLabel + "」开始下载"
-                                + (summary.title.isEmpty() ? "" : ("《" + summary.title + "》"))
+                            RinhaStrings.feedbackContainerDownloadStarted(chosenPreset.shortLabel(), summary.title)
                         );
                     }
                     resumeDownloadTrigger(rawContext, item, false, flag2, flag3);
@@ -448,7 +446,7 @@ public final class DownloadQualityHook implements ModuleFeature {
             );
         } catch (Throwable error) {
             runtime.log("Failed resuming download trigger after quality selection", error);
-            coordinator.postUserFeedback("启动下载失败: " + error.getMessage());
+            coordinator.postUserFeedback(RinhaStrings.feedbackResumeDownloadFailed(error.getMessage()));
         } finally {
             reentryBypass.remove();
         }
@@ -650,20 +648,11 @@ public final class DownloadQualityHook implements ModuleFeature {
             PendingOverride batch = activeBatchOverride;
             boolean isBatchContainer = batch != null && batch.isContainer && batch.isFresh(BATCH_OVERRIDE_TTL_MS);
             if (selected.fellBackFromAtmos) {
-                maybePostThrottledFeedback(
-                    (trackName.isEmpty() ? "该曲目" : ("《" + trackName + "》"))
-                        + "暂无杜比全景声，已回退至 " + selected.actualSummary
-                );
+                maybePostThrottledFeedback(RinhaStrings.feedbackAtmosFallback(trackName, selected.actualSummary));
             } else if (selected.fellBackFromLossless) {
-                maybePostThrottledFeedback(
-                    (trackName.isEmpty() ? "该曲目" : ("《" + trackName + "》"))
-                        + "暂无无损音轨，已回退至 " + selected.actualSummary
-                );
+                maybePostThrottledFeedback(RinhaStrings.feedbackLosslessFallback(trackName, selected.actualSummary));
             } else if (!isBatchContainer) {
-                maybePostThrottledFeedback(
-                    "正在以 " + selected.actualSummary + " 下载"
-                        + (trackName.isEmpty() ? "" : ("《" + trackName + "》"))
-                );
+                maybePostThrottledFeedback(RinhaStrings.feedbackDownloadingFormat(trackName, selected.actualSummary));
             }
         } catch (Throwable error) {
             runtime.log("HLS variant selection override error", error);
@@ -722,12 +711,12 @@ public final class DownloadQualityHook implements ModuleFeature {
         List<Object> rows = new ArrayList<>(3);
         boolean askEnabled = configStore.isAskDownloadQuality();
         String askSub = askEnabled
-            ? "点按下载按钮时弹出音质面板，无需开启无损音频开关"
-            : "关闭时直接按下方默认音质下载";
+            ? RinhaStrings.askQualitySubOn()
+            : RinhaStrings.askQualitySubOff();
         if (uiContract.switchCtor != null && uiContract.function1Class != null) {
             rows.add(newUiSwitchRow(
                 askEnabled,
-                "下载时询问音质",
+                RinhaStrings.askQualityTitle(),
                 askSub,
                 true,
                 newChecked -> {
@@ -737,10 +726,10 @@ public final class DownloadQualityHook implements ModuleFeature {
             ));
         } else {
             rows.add(newUiActionRow(
-                "下载时询问音质",
+                RinhaStrings.askQualityTitle(),
                 askSub,
                 true,
-                askEnabled ? "已开启" : "已关闭",
+                askEnabled ? RinhaStrings.statusOn() : RinhaStrings.statusOff(),
                 () -> {
                     configStore.setAskDownloadQuality(!configStore.isAskDownloadQuality());
                     refreshAudioQualitySettingsVms();
@@ -750,13 +739,13 @@ public final class DownloadQualityHook implements ModuleFeature {
 
         DownloadQualityPreset defaultPreset = configStore.getDefaultDownloadQuality();
         String defaultSub = defaultPreset == DownloadQualityPreset.FOLLOW_APP
-            ? "沿用 Apple Music 原生下载音质设置"
-            : (defaultPreset.description + " · 无需开启无损开关");
+            ? RinhaStrings.defaultQualityFollowSub()
+            : RinhaStrings.defaultQualityOverrideSub(defaultPreset.description());
         rows.add(newUiActionRow(
-            "默认下载音质",
+            RinhaStrings.defaultQualityTitle(),
             defaultSub,
             true,
-            defaultPreset.shortLabel,
+            defaultPreset.shortLabel(),
             () -> {
                 Activity activity = currentActivity();
                 if (activity != null) {
@@ -766,31 +755,29 @@ public final class DownloadQualityHook implements ModuleFeature {
                         configStore
                     );
                 } else {
-                    coordinator.postUserFeedback("请在「设置 → Rinha 增强」或「已下载的音乐」中配置");
+                    coordinator.postUserFeedback(RinhaStrings.errOpenSettingsHint());
                 }
             }
         ));
 
         DownloadQualityPreset atmosFallback = configStore.getAtmosFallbackQuality();
         rows.add(newUiActionRow(
-            "杜比全景声无源回退",
-            "曲目未提供全景声时自动切换为" + atmosFallback.title + "（点按切换）",
+            RinhaStrings.atmosFallbackTitle(),
+            RinhaStrings.atmosFallbackRowSub(atmosFallback.title()),
             true,
-            atmosFallback.shortLabel,
+            atmosFallback.shortLabel(),
             () -> {
                 DownloadQualityPreset next = atmosFallback.nextAtmosFallback();
                 configStore.setAtmosFallbackQuality(next);
-                coordinator.postUserFeedback("全景声无源回退已切换为：" + next.title);
+                coordinator.postUserFeedback(RinhaStrings.atmosFallbackSwitched(next.title()));
                 refreshAudioQualitySettingsVms();
             }
         ));
 
-        String footer = deviceNativeAtmos
-            ? "本机原生支持杜比全景声。Rinha 独立接管下载音质选择，随时可按需下载杜比全景声、Hi-Res 无损、ALAC、AAC 或 HE-AAC。"
-            : "本机原生不支持杜比全景声播放；Rinha 已单独为下载解锁杜比全景声（E-AC-3 JOC），下载后可直接导出 M4A 且不影响正常播放。";
+        String footer = RinhaStrings.atmosNote(deviceNativeAtmos);
 
         Object pluginCategory = uiContract.categoryCtor.newInstance(
-            "下载音质增强",
+            RinhaStrings.audioQualityCategoryTitle(),
             rows,
             footer,
             CATEGORY_MASK_WITH_FOOTER
@@ -952,18 +939,18 @@ public final class DownloadQualityHook implements ModuleFeature {
 
     private static String contentTypeLabel(int contentType) {
         if (contentType == TrackEntry.CONTENT_TYPE_SONG) {
-            return "单曲";
+            return RinhaStrings.contentTypeSong();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_ALBUM) {
-            return "专辑";
+            return RinhaStrings.contentTypeAlbum();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_ARTIST) {
-            return "艺人";
+            return RinhaStrings.contentTypeArtist();
         }
         if (contentType == TrackEntry.CONTENT_TYPE_PLAYLIST) {
-            return "播放列表";
+            return RinhaStrings.contentTypePlaylist();
         }
-        return "下载项目";
+        return RinhaStrings.contentTypeGeneric();
     }
 
     private static Activity unwrapActivity(Context context) {

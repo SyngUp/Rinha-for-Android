@@ -1,5 +1,6 @@
 package dev.rinha.android.lyrics;
 
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.model.AudioFormatInfo;
 import dev.rinha.android.model.LyricsEmbedMode;
 import dev.rinha.android.model.TrackEntry;
@@ -18,7 +19,9 @@ public final class LyricsResolver {
     private static final long MAX_LYRICS_FILE_BYTES = 4L * 1024L * 1024L;
 
     public static final class ResolvedLyrics {
-        public static final ResolvedLyrics NONE = new ResolvedLyrics("", "", "无本地缓存歌词", false, false);
+        public static ResolvedLyrics none() {
+            return new ResolvedLyrics("", "", RinhaStrings.trackNoCachedLyrics(), false, false);
+        }
 
         public final String formattedText;
         public final String rawTtml;
@@ -66,7 +69,7 @@ public final class LyricsResolver {
         boolean pronunciation
     ) {
         if (track == null || track.metadata == null) {
-            return ResolvedLyrics.NONE;
+            return ResolvedLyrics.none();
         }
         TrackMetadata meta = track.metadata;
         LyricsEmbedMode effectiveMode = mode == null ? LyricsEmbedMode.LRC : mode;
@@ -92,8 +95,8 @@ public final class LyricsResolver {
                         if (!rawTtml.isEmpty()) {
                             TtmlLyricsParser.TtmlDocument doc = TtmlLyricsParser.parse(rawTtml);
                             boolean offsetApplied = isSpatial && doc.spatialOffsetMs != 0L;
-                            String status = "离线" + doc.describe()
-                                + (offsetApplied ? " · 空间偏移" : "");
+                            String status = RinhaStrings.lyricsOfflinePrefix() + doc.describe()
+                                + (offsetApplied ? RinhaStrings.lyricsSpatialOffset() : "");
                             String formatted = "";
                             if (effectiveMode == LyricsEmbedMode.TTML) {
                                 formatted = rawTtml;
@@ -117,13 +120,13 @@ public final class LyricsResolver {
             String inline = meta.inlineLyrics.trim();
             if (!inline.isEmpty()) {
                 boolean looksLrc = inline.contains("[0");
-                String status = looksLrc ? "曲库明文 LRC 歌词" : "曲库明文歌词";
+                String status = looksLrc ? RinhaStrings.lyricsDbLrc() : RinhaStrings.lyricsDbPlain();
                 String formatted = effectiveMode.isEnabled() ? inline : "";
                 return new ResolvedLyrics(formatted, "", status, false, false);
             }
         }
 
-        return ResolvedLyrics.NONE;
+        return ResolvedLyrics.none();
     }
 
     private static String readUtf8File(File file) throws IOException {

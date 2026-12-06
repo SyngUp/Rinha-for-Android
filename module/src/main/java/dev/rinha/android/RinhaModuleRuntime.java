@@ -5,6 +5,7 @@ import dev.rinha.android.export.ExportCoordinator;
 import dev.rinha.android.hook.DownloadQualityHook;
 import dev.rinha.android.hook.DownloadedMusicHook;
 import dev.rinha.android.hook.SettingsEntryHook;
+import dev.rinha.android.i18n.AndroidLocaleBridge;
 import dev.rinha.android.runtime.ActivityTracker;
 import dev.rinha.android.runtime.HookBridge;
 import dev.rinha.android.runtime.ModuleContext;
@@ -66,6 +67,7 @@ public final class RinhaModuleRuntime {
             return;
         }
         try {
+            AndroidLocaleBridge.bindContext(application);
             ActivityTracker activityTracker = new ActivityTracker(application);
             activityTracker.start();
 

@@ -1,5 +1,8 @@
 package dev.rinha.android;
 
+import dev.rinha.android.i18n.AppLanguage;
+import dev.rinha.android.i18n.RinhaI18n;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.lyrics.LyricsCrypto;
 import dev.rinha.android.lyrics.LyricsResolver;
 import dev.rinha.android.lyrics.TtmlLyricsParser;
@@ -34,6 +37,7 @@ public final class ModuleLogicSelfTest {
         testTtmlToLrcConversion();
         testLyricsResolverEndToEnd();
         testNativeResultBytesParsing();
+        testLocalizationEnAndZh();
         testRealSampleIfPresent();
         System.out.println("ModuleLogicSelfTest: ALL PASSED");
     }
@@ -88,45 +92,64 @@ public final class ModuleLogicSelfTest {
     }
 
     private static void testContainerProbingSynthetic() throws Exception {
-        // 1. Encrypted ALAC 16-bit / 44.1 kHz
+        // 1. Encrypted ALAC 16-bit / 44.1 kHz (verify live language switching on same instance!)
         byte[] alac16 = buildSyntheticEncryptedFmp4("alac", 44100, buildAlacBox(16, 2, 44100));
         AudioFormatInfo info16 = AudioFormatInfo.probeBytes(alac16, "random_name.mp4");
-        assertEq("ALAC 无损", info16.shortLabel, "alac 16 short");
-        assertEq("ALAC 16/44.1kHz", info16.compactBadge, "alac 16 compact");
-        assertEq("ALAC 无损 · 16-bit / 44.1 kHz", info16.detailLabel, "alac 16 detail");
+        RinhaI18n.setConfiguredLanguage(AppLanguage.CHINESE);
+        assertEq("ALAC 无损", info16.shortLabel(), "alac 16 short zh");
+        assertEq("ALAC 16/44.1kHz", info16.compactBadge(), "alac 16 compact zh");
+        assertEq("ALAC 无损 · 16-bit / 44.1 kHz", info16.detailLabel(), "alac 16 detail zh");
+        RinhaI18n.setConfiguredLanguage(AppLanguage.ENGLISH);
+        assertEq("ALAC Lossless", info16.shortLabel(), "alac 16 short en");
+        assertEq("ALAC 16/44.1kHz", info16.compactBadge(), "alac 16 compact en");
+        assertEq("ALAC Lossless · 16-bit / 44.1 kHz", info16.detailLabel(), "alac 16 detail en");
         assertEq(16, info16.bitDepth, "alac 16 bits");
         assertEq(44100, info16.sampleRate, "alac 16 sr");
 
         // 2. Encrypted Hi-Res ALAC 24-bit / 96 kHz
         byte[] alacHiRes = buildSyntheticEncryptedFmp4("alac", 48000, buildAlacBox(24, 2, 96000));
         AudioFormatInfo infoHiRes = AudioFormatInfo.probeBytes(alacHiRes, "random_name.mp4");
-        assertEq("Hi-Res ALAC", infoHiRes.shortLabel, "hires short");
-        assertEq("Hi-Res 24/96kHz", infoHiRes.compactBadge, "hires compact");
-        assertEq("Hi-Res ALAC · 24-bit / 96 kHz", infoHiRes.detailLabel, "hires detail");
+        assertEq("Hi-Res ALAC", infoHiRes.shortLabel(), "hires short");
+        assertEq("Hi-Res 24/96kHz", infoHiRes.compactBadge(), "hires compact");
+        assertEq("Hi-Res ALAC · 24-bit / 96 kHz", infoHiRes.detailLabel(), "hires detail");
         assertEq(AudioFormatInfo.CATEGORY_HIRES_ALAC, infoHiRes.category, "hires category");
 
         // 3. Encrypted Dolby Atmos (ec-3 + dec3 with JOC)
         byte[] dec3Joc = box("dec3", new byte[] {0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x10});
         byte[] atmos = buildSyntheticEncryptedFmp4("ec-3", 48000, dec3Joc);
         AudioFormatInfo infoAtmos = AudioFormatInfo.probeBytes(atmos, "track_unknown.mp4");
-        assertEq("杜比全景声", infoAtmos.shortLabel, "atmos short");
-        assertEq("杜比全景声", infoAtmos.compactBadge, "atmos compact");
-        assertEq("杜比全景声 · E-AC-3 JOC · 48 kHz", infoAtmos.detailLabel, "atmos detail");
+        RinhaI18n.setConfiguredLanguage(AppLanguage.CHINESE);
+        assertEq("杜比全景声", infoAtmos.shortLabel(), "atmos short zh");
+        assertEq("杜比全景声", infoAtmos.compactBadge(), "atmos compact zh");
+        assertEq("杜比全景声 · E-AC-3 JOC · 48 kHz", infoAtmos.detailLabel(), "atmos detail zh");
+        RinhaI18n.setConfiguredLanguage(AppLanguage.ENGLISH);
+        assertEq("Dolby Atmos", infoAtmos.shortLabel(), "atmos short en");
+        assertEq("Dolby Atmos", infoAtmos.compactBadge(), "atmos compact en");
+        assertEq("Dolby Atmos · E-AC-3 JOC · 48 kHz", infoAtmos.detailLabel(), "atmos detail en");
         assertEq(AudioFormatInfo.CATEGORY_ATMOS, infoAtmos.category, "atmos category");
 
         // 4. Encrypted AAC (mp4a 44.1 kHz)
         byte[] aac = buildSyntheticEncryptedFmp4("mp4a", 44100, new byte[0]);
         AudioFormatInfo infoAac = AudioFormatInfo.probeBytes(aac, "track_unknown.mp4");
-        assertEq("AAC", infoAac.shortLabel, "aac short");
-        assertEq("AAC · 44.1 kHz", infoAac.detailLabel, "aac detail");
+        assertEq("AAC", infoAac.shortLabel(), "aac short");
+        assertEq("AAC · 44.1 kHz", infoAac.detailLabel(), "aac detail");
         assertEq(AudioFormatInfo.CATEGORY_AAC, infoAac.category, "aac category");
+
+        RinhaI18n.setConfiguredLanguage(AppLanguage.SYSTEM);
     }
 
     private static void testFilenameHeuristics() {
-        assertEq("杜比全景声", AudioFormatInfo.fromFileName("P1_A2_ec-3_joc.mp4").shortLabel, "fn ec-3");
-        assertEq("HE-AAC", AudioFormatInfo.fromFileName("P1_A2_aach_64.mp4").shortLabel, "fn he-aac");
-        assertEq("AAC", AudioFormatInfo.fromFileName("P1_A2_gr256_aac.mp4").shortLabel, "fn aac");
-        assertEq("M4A 音频", AudioFormatInfo.fromFileName("opaque_file.mp4").shortLabel, "fn fallback not lossless");
+        RinhaI18n.setConfiguredLanguage(AppLanguage.CHINESE);
+        assertEq("杜比全景声", AudioFormatInfo.fromFileName("P1_A2_ec-3_joc.mp4").shortLabel(), "fn ec-3 zh");
+        assertEq("HE-AAC", AudioFormatInfo.fromFileName("P1_A2_aach_64.mp4").shortLabel(), "fn he-aac zh");
+        assertEq("AAC", AudioFormatInfo.fromFileName("P1_A2_gr256_aac.mp4").shortLabel(), "fn aac zh");
+        assertEq("M4A 音频", AudioFormatInfo.fromFileName("opaque_file.mp4").shortLabel(), "fn fallback zh");
+
+        RinhaI18n.setConfiguredLanguage(AppLanguage.ENGLISH);
+        assertEq("Dolby Atmos", AudioFormatInfo.fromFileName("P1_A2_ec-3_joc.mp4").shortLabel(), "fn ec-3 en");
+        assertEq("M4A Audio", AudioFormatInfo.fromFileName("opaque_file.mp4").shortLabel(), "fn fallback en");
+
+        RinhaI18n.setConfiguredLanguage(AppLanguage.SYSTEM);
     }
 
     private static void testQualityMixSummary() {
@@ -134,11 +157,28 @@ public final class ModuleLogicSelfTest {
         TrackEntry t2 = new TrackEntry(new File("b_gr1411_alac.mp4"), new File("k"), TrackMetadata.EMPTY);
         TrackEntry t3 = new TrackEntry(new File("c_atmos_ec3.mp4"), new File("k"), TrackMetadata.EMPTY);
         TrackEntry t4 = new TrackEntry(new File("d_gr256_aac.mp4"), new File("k"), TrackMetadata.EMPTY);
+        List<TrackEntry> mixTracks = Arrays.asList(t1, t2, t3, t4);
+
+        AudioFormatInfo.QualityCounts counts = AudioFormatInfo.countByCategory(mixTracks);
+        assertEq(4, counts.total, "quality counts total");
+        assertEq(1, counts.hiRes, "quality counts hiRes");
+        assertEq(1, counts.alac, "quality counts alac");
+        assertEq(1, counts.atmos, "quality counts atmos");
+        assertEq(1, counts.aac, "quality counts aac");
+
+        RinhaI18n.setConfiguredLanguage(AppLanguage.CHINESE);
         assertEq(
             "1 Hi-Res · 1 ALAC · 1 全景声 · 1 AAC",
-            AudioFormatInfo.formatQualityMix(Arrays.asList(t1, t2, t3, t4)),
-            "quality mix"
+            AudioFormatInfo.formatQualityMix(mixTracks),
+            "quality mix zh"
         );
+        RinhaI18n.setConfiguredLanguage(AppLanguage.ENGLISH);
+        assertEq(
+            "1 Hi-Res · 1 ALAC · 1 Atmos · 1 AAC",
+            AudioFormatInfo.formatQualityMix(mixTracks),
+            "quality mix en"
+        );
+        RinhaI18n.setConfiguredLanguage(AppLanguage.SYSTEM);
     }
 
     private static void testHlsVariantSelection() {
@@ -394,6 +434,75 @@ public final class ModuleLogicSelfTest {
         }
     }
 
+    private static void testLocalizationEnAndZh() {
+        try {
+            // System locale detection: zh* -> Chinese, all non-zh -> English
+            RinhaI18n.setConfiguredLanguage(AppLanguage.SYSTEM);
+            RinhaI18n.setSystemLocaleSupplier(() -> java.util.Locale.US);
+            assertEq(false, RinhaI18n.isChinese(), "system en_US -> English");
+            RinhaI18n.setSystemLocaleSupplier(() -> java.util.Locale.JAPAN);
+            assertEq(false, RinhaI18n.isChinese(), "system ja_JP -> English fallback");
+            RinhaI18n.setSystemLocaleSupplier(() -> java.util.Locale.SIMPLIFIED_CHINESE);
+            assertEq(true, RinhaI18n.isChinese(), "system zh_CN -> Chinese");
+            RinhaI18n.setSystemLocaleSupplier(() -> java.util.Locale.TRADITIONAL_CHINESE);
+            assertEq(true, RinhaI18n.isChinese(), "system zh_TW -> Chinese");
+
+            // Explicit overrides ignore system locale
+            RinhaI18n.setConfiguredLanguage(AppLanguage.ENGLISH);
+            assertEq(false, RinhaI18n.isChinese(), "explicit ENGLISH overrides zh system");
+            assertEq("Dolby Atmos", DownloadQualityPreset.DOLBY_ATMOS.title(), "preset atmos title en");
+            assertEq("Hi-Res", DownloadQualityPreset.HI_RES_LOSSLESS.pillLabel(), "preset hires pill en");
+            assertEq("Raw TTML", LyricsEmbedMode.TTML.label(), "lyrics ttml en");
+            assertEq("1 track", RinhaI18n.countTracks(1), "singular track en");
+            assertEq("3 tracks", RinhaI18n.countTracks(3), "plural tracks en");
+            assertEq("Artist", TrackMetadata.samplePreview().artist, "sample preview en");
+            assertEq(
+                "Dolby Atmos (768 kbps)",
+                HlsVariantSelector.formatSummary(
+                    new HlsVariantSelector.VariantCandidate<>("x", "g", "ec+3", 768000, 48000),
+                    HlsVariantSelector.AUDIO_QUALITY_DOLBY_ATMOS
+                ),
+                "hls summary atmos en"
+            );
+            assertEq(
+                "Export complete: 2 exported (1 with lyrics), 1 skipped · Music/Rinha",
+                RinhaStrings.exportSummaryLine(false, 2, 1, 1, 0, null, "Music/Rinha"),
+                "export summary en"
+            );
+
+            RinhaI18n.setSystemLocaleSupplier(() -> java.util.Locale.US);
+            RinhaI18n.setConfiguredLanguage(AppLanguage.CHINESE);
+            assertEq(true, RinhaI18n.isChinese(), "explicit CHINESE overrides en system");
+            assertEq("杜比全景声", DownloadQualityPreset.DOLBY_ATMOS.title(), "preset atmos title zh");
+            assertEq("TTML 原文", LyricsEmbedMode.TTML.label(), "lyrics ttml zh");
+            assertEq("1 首", RinhaI18n.countTracks(1), "track count zh");
+            assertEq("艺术家", TrackMetadata.samplePreview().artist, "sample preview zh");
+            assertEq(
+                "杜比全景声 (768 kbps)",
+                HlsVariantSelector.formatSummary(
+                    new HlsVariantSelector.VariantCandidate<>("x", "g", "ec+3", 768000, 48000),
+                    HlsVariantSelector.AUDIO_QUALITY_DOLBY_ATMOS
+                ),
+                "hls summary atmos zh"
+            );
+            assertEq(
+                "导出完成：成功 2 首（含歌词 1 首），跳过 1 首 · Music/Rinha",
+                RinhaStrings.exportSummaryLine(false, 2, 1, 1, 0, null, "Music/Rinha"),
+                "export summary zh"
+            );
+
+            // Language enum round-trip & cycle
+            assertEq(AppLanguage.ENGLISH, AppLanguage.fromId("en", AppLanguage.SYSTEM), "lang fromId en");
+            assertEq(AppLanguage.CHINESE, AppLanguage.fromId("zh-CN", AppLanguage.SYSTEM), "lang fromId zh-CN");
+            assertEq(AppLanguage.ENGLISH, AppLanguage.SYSTEM.next(), "lang cycle system->en");
+            assertEq(AppLanguage.CHINESE, AppLanguage.ENGLISH.next(), "lang cycle en->zh");
+            assertEq(AppLanguage.SYSTEM, AppLanguage.CHINESE.next(), "lang cycle zh->system");
+        } finally {
+            RinhaI18n.setConfiguredLanguage(AppLanguage.SYSTEM);
+            RinhaI18n.setSystemLocaleSupplier(java.util.Locale::getDefault);
+        }
+    }
+
     private static void testRealSampleIfPresent() {
         File sample = new File("../tests/data/sample_enc.mp4");
         if (!sample.isFile()) {
@@ -402,9 +511,9 @@ public final class ModuleLogicSelfTest {
         AudioFormatInfo info = AudioFormatInfo.probe(sample);
         if (!"alac".equals(info.codec) || info.bitDepth <= 0 || info.sampleRate <= 0) {
             throw new AssertionError("Expected real ALAC sample metadata from sample_enc.mp4, got: "
-                + info.codec + " / " + info.detailLabel);
+                + info.codec + " / " + info.detailLabel());
         }
-        System.out.println("Probed real sample_enc.mp4 -> " + info.detailLabel);
+        System.out.println("Probed real sample_enc.mp4 -> " + info.detailLabel());
     }
 
     private static TrackMetadata meta(

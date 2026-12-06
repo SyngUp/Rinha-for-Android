@@ -4,6 +4,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.widget.Toast;
+import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.runtime.ModuleContext;
 import dev.rinha.android.lyrics.LyricsResolver;
 import dev.rinha.android.model.LyricsEmbedMode;
@@ -231,7 +232,7 @@ public final class ExportCoordinator {
                     0,
                     "",
                     "",
-                    "扫描失败: " + error.getMessage(),
+                    RinhaStrings.scanFailed(error.getMessage()),
                     true
                 );
             }
@@ -251,7 +252,7 @@ public final class ExportCoordinator {
         }
         final List<TrackEntry> targetTracks = tracks == null ? Collections.emptyList() : new ArrayList<>(tracks);
         if (targetTracks.isEmpty()) {
-            postUserFeedback("未找到可导出的音频缓存文件");
+            postUserFeedback(RinhaStrings.noExportableCacheFound());
             return false;
         }
 
@@ -268,7 +269,7 @@ public final class ExportCoordinator {
             scopeLabel,
             0,
             targetTracks.size(),
-            "正在准备解密…",
+            RinhaStrings.preparingDecryption(),
             "",
             "",
             false
@@ -338,7 +339,7 @@ public final class ExportCoordinator {
                 postUserFeedback(feedback);
             } catch (Throwable error) {
                 runtime.log("Export failed (" + scopeLabel + ")", error);
-                String msg = "导出失败: " + error.getMessage();
+                String msg = RinhaStrings.exportFailed(error.getMessage());
                 Snapshot cur = snapshot;
                 snapshot = new Snapshot(
                     cur.scanResult,
@@ -369,8 +370,9 @@ public final class ExportCoordinator {
         if (current.exporting) {
             return false;
         }
+        String allScope = RinhaStrings.scopeShortAll();
         if (current.scanResult != null && !current.scanResult.tracks.isEmpty()) {
-            return exportTracksAsync(current.scanResult.tracks, "全部已下载", forceOverwrite, onFinished);
+            return exportTracksAsync(current.scanResult.tracks, allScope, forceOverwrite, onFinished);
         }
 
         final AtomicBoolean cancelFlag = activeCancelFlag;
@@ -382,10 +384,10 @@ public final class ExportCoordinator {
             false,
             true,
             false,
-            "全部已下载",
+            allScope,
             0,
             0,
-            "正在扫描缓存…",
+            RinhaStrings.scanningCacheShort(),
             "",
             "",
             false
@@ -411,7 +413,7 @@ public final class ExportCoordinator {
                                 false,
                                 true,
                                 cancelFlag.get(),
-                                "全部已下载",
+                                allScope,
                                 idx,
                                 total,
                                 track.displayLabel(),
@@ -456,7 +458,7 @@ public final class ExportCoordinator {
                 postUserFeedback(feedback);
             } catch (Throwable error) {
                 runtime.log("Export all failed", error);
-                String msg = "导出失败: " + error.getMessage();
+                String msg = RinhaStrings.exportFailed(error.getMessage());
                 Snapshot cur = snapshot;
                 snapshot = new Snapshot(
                     cur.scanResult,
@@ -496,7 +498,7 @@ public final class ExportCoordinator {
             current.scopeLabel,
             current.currentIndex,
             current.totalCount,
-            "正在取消…",
+            RinhaStrings.cancellingShort(),
             current.currentMediaPath,
             "",
             false
@@ -656,7 +658,7 @@ public final class ExportCoordinator {
             return;
         }
         if (track == null || track.metadata == null || !track.metadata.hasLocalLyrics()) {
-            mainHandler.post(() -> callback.accept(LyricsResolver.ResolvedLyrics.NONE));
+            mainHandler.post(() -> callback.accept(LyricsResolver.ResolvedLyrics.none()));
             return;
         }
         worker.execute(() -> {
@@ -676,7 +678,7 @@ public final class ExportCoordinator {
                 );
             } catch (Throwable error) {
                 runtime.log("Lyrics preview resolve failed", error);
-                resolved = LyricsResolver.ResolvedLyrics.NONE;
+                resolved = LyricsResolver.ResolvedLyrics.none();
             }
             LyricsResolver.ResolvedLyrics finalResolved = resolved;
             mainHandler.post(() -> callback.accept(finalResolved));
@@ -696,29 +698,16 @@ public final class ExportCoordinator {
     }
 
     private String buildSummaryLine(TrackExporter.ExportSummary summary) {
-        StringBuilder sb = new StringBuilder();
-        if (summary.cancelled) {
-            sb.append("导出已取消：");
-        } else {
-            sb.append("导出完成：");
-        }
-        sb.append("成功 ").append(summary.exportedCount).append(" 首");
-        if (summary.lyricsEmbeddedCount > 0) {
-            sb.append("（含歌词 ").append(summary.lyricsEmbeddedCount).append(" 首）");
-        }
-        if (summary.skippedCount > 0) {
-            sb.append("，跳过 ").append(summary.skippedCount).append(" 首");
-        }
-        if (!summary.errors.isEmpty()) {
-            sb.append("，失败 ").append(summary.errors.size()).append(" 首");
-            String firstErr = summary.errors.get(0);
-            if (firstErr != null && !firstErr.isEmpty()) {
-                String compactErr = firstErr.length() > 72 ? (firstErr.substring(0, 72) + "…") : firstErr;
-                sb.append("（").append(compactErr).append("）");
-            }
-        }
-        sb.append(" · ").append(configStore.compactDirectoryLabel());
-        return sb.toString();
+        String firstErr = summary.errors.isEmpty() ? null : summary.errors.get(0);
+        return RinhaStrings.exportSummaryLine(
+            summary.cancelled,
+            summary.exportedCount,
+            summary.lyricsEmbeddedCount,
+            summary.skippedCount,
+            summary.errors.size(),
+            firstErr,
+            configStore.compactDirectoryLabel()
+        );
     }
 
     private void notifyListeners() {
