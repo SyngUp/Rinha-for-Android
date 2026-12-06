@@ -1,0 +1,31 @@
+# Rust build outputs
+/target/
+/native/target/
+
+# Gradle & Android build outputs
+/.gradle/
+/build/
+/module/.gradle/
+/module/build/
+
+# Compiled native libraries (built from native/rinha-jni)
+/module/jniLibs/
+*.so
+
+# Signing keys & local environment configs
+**/.keystore/
+keystore.properties
+local.properties
+*.jks
+*.keystore
+
+# IDE files
+*.iml
+.idea/
+.vscode/
+
+# Local toolchains & local private test fixtures
+/.android-sdk/
+/.tools/
+/tests/
+/rinha-rust.zip

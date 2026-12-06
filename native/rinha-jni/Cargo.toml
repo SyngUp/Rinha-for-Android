@@ -1,0 +1,18 @@
+[package]
+name = "rinha-jni"
+version.workspace = true
+edition.workspace = true
+authors = ["SyngUp Contributors"]
+description = "Android JNI bridge (librinha.so) for Rinha for Android"
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "rinha"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+rinha = { path = "../rinha" }
+jni = "0.21"

@@ -1,0 +1,5 @@
+[target.aarch64-linux-android]
+# Enable runtime-autodetected ARMv8 Cryptography Extensions (getauxval AT_HWCAP)
+# in the `aes` crate, with automatic fallback to software fixsliced AES on CPUs
+# or emulators that do not advertise HWCAP_AES.
+rustflags = ["--cfg", "aes_armv8"]
