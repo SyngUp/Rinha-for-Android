@@ -107,4 +107,12 @@ public final class ExportDialogs {
     ) {
         TrackSheets.showAlreadyExportedConfirm(activity, scopeLabel, trackCount, outputDirLabel, onConfirmOverwrite);
     }
+
+    public static void showAboutDialog(
+        Activity activity,
+        ModuleContext runtime,
+        ExportCoordinator coordinator
+    ) {
+        AboutSheet.show(activity, runtime, coordinator, runtime == null);
+    }
 }

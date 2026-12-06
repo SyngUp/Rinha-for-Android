@@ -2,11 +2,13 @@ package dev.rinha.android.ui;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.graphics.Color;
+import android.content.Context;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -16,9 +18,17 @@ import dev.rinha.android.storage.ModuleConfigStore;
 import java.util.List;
 
 /**
- * Per-download one-tap quality picker and default download quality selector sheets.
+ * One-tap Audio Mastering Format Picker and Default Download Quality selector sheets.
+ *
+ * <p>Uses audio-coded leading glyphs paired with monospaced technical spec tags
+ * ({@code E-AC-3}, {@code 24/192}, {@code 24/48}, {@code 256k}, {@code 64k}) for rapid
+ * scanning without duplicate icon clutter.
  */
 final class DownloadQualitySheets {
+    interface PresetClickListener {
+        void onPresetClicked(DownloadQualityPreset preset);
+    }
+
     private DownloadQualitySheets() {}
 
     static void showDownloadQualityPicker(
@@ -38,78 +48,73 @@ final class DownloadQualitySheets {
         Dialog dialog = BottomSheetHost.createSheetDialog(activity);
 
         LinearLayout sheet = BottomSheetHost.createSheetRoot(activity, t);
-        View grabber = AppleMusicViews.addDragGrabber(activity, sheet, t);
+        Runnable dismissSheet = () -> BottomSheetHost.dismissAnimated(sheet, dialog, t);
+        View grabber = AppleMusicViews.addDragGrabber(activity, sheet, t, dismissSheet);
         BottomSheetHost.attachSwipeToDismiss(grabber, sheet, dialog, t);
 
-        // Header: Compact metadata badges + title + Liquid Glass Close
+        // Header: Metadata Eyebrow + Title (up to 2 lines) + Artist + 44dp Accessible Close
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(t.dp(20), t.dp(2), t.dp(16), t.dp(12));
+        header.setPadding(t.dp(20), t.dp(0), t.dp(12), t.dp(10));
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout badgeRow = new LinearLayout(activity);
-        badgeRow.setOrientation(LinearLayout.HORIZONTAL);
-        badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+        AppleMusicViews.FlowChipLayout badgeRow = new AppleMusicViews.FlowChipLayout(activity, t.dp(6), t.dp(4));
         badgeRow.addView(AppleMusicViews.makeMicroBadge(
             activity,
             (contentTypeLabel == null || contentTypeLabel.isEmpty())
                 ? RinhaStrings.pickerDefaultBadge()
                 : contentTypeLabel,
             t.accentSoftBg,
-            t.accent,
+            t.accentInk,
             t
         ));
         if (!deviceNativeAtmos) {
-            TextView atmosUnlocked = AppleMusicViews.makeMicroBadge(
+            badgeRow.addView(AppleMusicViews.makeMicroBadge(
                 activity,
                 RinhaStrings.pickerAtmosUnlockedBadge(),
                 t.blueSoftBg,
                 t.blueAccent,
                 t
-            );
-            LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            );
-            aLp.leftMargin = t.dp(6);
-            badgeRow.addView(atmosUnlocked, aLp);
+            ));
         }
         titleCol.addView(badgeRow, AppleMusicViews.matchWrap(t.dp(6)));
 
         String heading = (itemTitle != null && !itemTitle.isEmpty())
             ? itemTitle
             : RinhaStrings.pickerDefaultTitle();
-        TextView titleView = AppleMusicViews.makeText(activity, heading, 18.5f, t.labelPrimary, true);
-        titleView.setMaxLines(1);
+        TextView titleView = AppleMusicViews.makeText(activity, heading, AppleMusicTheme.TYPE_SUBTITLE, t.labelPrimary, true);
+        titleView.setMaxLines(2);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleCol.addView(titleView);
 
         TextView subView = AppleMusicViews.makeText(
             activity,
             RinhaStrings.pickerSubtitle(itemArtist),
-            12.5f,
+            AppleMusicTheme.TYPE_FOOTNOTE,
             t.labelSecondary,
             false
         );
-        subView.setMaxLines(1);
+        subView.setMaxLines(t.isAccessibilityFontScale ? 3 : 2);
         subView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        subLp.topMargin = t.dp(1.5f);
+        subLp.topMargin = t.dp(2);
         titleCol.addView(subView, subLp);
 
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tcLp.rightMargin = t.dp(10);
+        tcLp.rightMargin = t.dp(8);
         header.addView(titleCol, tcLp);
         header.addView(AppleMusicViews.makeGlassCircleButton(
             activity,
             AppleMusicViews.Glyph.CLOSE,
             t.labelPrimary,
+            RinhaStrings.close(),
             t,
-            v -> BottomSheetHost.dismissAnimated(sheet, dialog)
+            v -> dismissSheet.run()
         ));
         BottomSheetHost.attachSwipeToDismiss(header, sheet, dialog, t);
         sheet.addView(header);
@@ -117,14 +122,14 @@ final class DownloadQualitySheets {
         ScrollView scroll = BottomSheetHost.makeSheetScrollView(activity);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(t.dp(16), t.dp(2), t.dp(16), t.dp(12));
+        body.setPadding(t.dp(16), t.dp(6), t.dp(16), t.dp(16));
 
         final AppleMusicViews.AppleSwitch[] rememberSwitchHolder = new AppleMusicViews.AppleSwitch[1];
         final TextView[] atmosDescHolder = new TextView[1];
 
-        // Quality Options Card
+        // Mastering Format List Card (clean leading glyph + trailing technical spec tag)
         DownloadQualityPreset lastUsed = configStore.getLastDownloadQuality();
-        LinearLayout listCard = AppleMusicViews.makeGroupCard(activity, t, 20);
+        LinearLayout listCard = AppleMusicViews.makeSheetGroupCard(activity, t);
         List<DownloadQualityPreset> presets = DownloadQualityPreset.pickerPresets();
         for (int i = 0; i < presets.size(); i++) {
             if (i > 0) {
@@ -132,103 +137,58 @@ final class DownloadQualitySheets {
             }
             DownloadQualityPreset preset = presets.get(i);
             boolean isLast = preset == lastUsed;
-
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(t.dp(16), t.dp(12), t.dp(16), t.dp(12));
-            row.setBackground(isLast
-                ? AppleMusicViews.clickableTintedRowBg(t.selectedRowBg, t.rippleColor)
-                : AppleMusicViews.clickableRowBg(t.rippleColor));
-            row.setClickable(true);
-
-            BottomSheetHost.QualityVisual qv = BottomSheetHost.qualityVisualOf(preset, t);
-            View iconPlatter = AppleMusicViews.makeIconPlatter(
-                activity, qv.glyph, qv.bg, qv.fg, 36, 19, 10, t
-            );
-            LinearLayout.LayoutParams ipLp = new LinearLayout.LayoutParams(t.dp(36), t.dp(36));
-            ipLp.rightMargin = t.dp(12);
-            row.addView(iconPlatter, ipLp);
-
-            LinearLayout textCol = new LinearLayout(activity);
-            textCol.setOrientation(LinearLayout.VERTICAL);
-
-            LinearLayout nameLine = new LinearLayout(activity);
-            nameLine.setOrientation(LinearLayout.HORIZONTAL);
-            nameLine.setGravity(Gravity.CENTER_VERTICAL);
-            nameLine.addView(AppleMusicViews.makeMediumText(
-                activity,
-                preset.title(),
-                15.5f,
-                isLast ? t.accent : t.labelPrimary
-            ));
-            if (isLast) {
-                TextView lastTag = AppleMusicViews.makeMicroBadge(
-                    activity, RinhaStrings.badgeLastUsed(), t.accentSoftBg, t.accent, t
-                );
-                LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-                lLp.leftMargin = t.dp(7);
-                nameLine.addView(lastTag, lLp);
-            }
-            textCol.addView(nameLine);
-
             String descText = preset == DownloadQualityPreset.DOLBY_ATMOS
                 ? RinhaStrings.atmosOptionSubtitle(configStore.getAtmosFallbackQuality().shortLabel(), deviceNativeAtmos)
                 : preset.description();
-            TextView descView = AppleMusicViews.makeText(activity, descText, 12, t.labelSecondary, false);
-            descView.setMaxLines(2);
-            descView.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            );
-            dLp.topMargin = t.dp(1.5f);
-            textCol.addView(descView, dLp);
-            if (preset == DownloadQualityPreset.DOLBY_ATMOS) {
-                atmosDescHolder[0] = descView;
-            }
 
-            LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            colLp.rightMargin = t.dp(10);
-            row.addView(textCol, colLp);
-
-            View dlCircle = AppleMusicViews.makeIconPlatter(
+            TextView[] descOut = new TextView[1];
+            View row = makeFormatOptionRow(
                 activity,
-                AppleMusicViews.Glyph.DOWNLOAD,
-                isLast ? t.accent : t.fillTertiary,
-                isLast ? Color.WHITE : t.labelPrimary,
-                32,
-                16,
-                16,
-                t
-            );
-            row.addView(dlCircle);
-
-            row.setOnClickListener(v -> {
-                boolean remember = rememberSwitchHolder[0] != null && rememberSwitchHolder[0].isChecked();
-                dialog.dismiss();
-                if (onSelected != null) {
-                    onSelected.onSelected(preset, remember);
+                preset,
+                descText,
+                isLast,
+                false,
+                t,
+                descOut,
+                v -> {
+                    boolean remember = rememberSwitchHolder[0] != null && rememberSwitchHolder[0].isChecked();
+                    dialog.dismiss();
+                    if (onSelected != null) {
+                        onSelected.onSelected(preset, remember);
+                    }
                 }
-            });
+            );
+            if (preset == DownloadQualityPreset.DOLBY_ATMOS) {
+                atmosDescHolder[0] = descOut[0];
+            }
             listCard.addView(row);
         }
-        body.addView(listCard, AppleMusicViews.matchWrap(t.dp(12)));
+        body.addView(listCard, AppleMusicViews.matchWrap(t.dp(14)));
 
-        // Secondary Options Card: Atmos fallback cycler + Remember switch
-        LinearLayout optsCard = AppleMusicViews.makeGroupCard(activity, t, 20);
+        // Secondary Options Card: Atmos fallback cycler + Remember toggle
+        LinearLayout optsCard = AppleMusicViews.makeSheetGroupCard(activity, t);
 
         LinearLayout fbRow = new LinearLayout(activity);
-        fbRow.setOrientation(LinearLayout.HORIZONTAL);
-        fbRow.setGravity(Gravity.CENTER_VERTICAL);
-        fbRow.setPadding(t.dp(18), t.dp(12), t.dp(16), t.dp(12));
+        fbRow.setOrientation(t.isAccessibilityFontScale ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        fbRow.setGravity(t.isAccessibilityFontScale ? Gravity.START : Gravity.CENTER_VERTICAL);
+        fbRow.setMinimumHeight(t.dp(54));
+        fbRow.setPadding(t.dp(16), t.dp(12), t.dp(16), t.dp(12));
         fbRow.setBackground(AppleMusicViews.clickableRowBg(t.rippleColor));
         fbRow.setClickable(true);
-        fbRow.addView(
-            AppleMusicViews.makeText(activity, RinhaStrings.atmosFallbackTitle(), 14.5f, t.labelPrimary, false),
-            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        fbRow.setFocusable(true);
+        AppleMusicViews.attachRoleDelegate(fbRow, Button.class.getName(), null);
+
+        TextView fbLabel = AppleMusicViews.makeMediumText(
+            activity, RinhaStrings.atmosFallbackTitle(), AppleMusicTheme.TYPE_CALLOUT, t.labelPrimary
         );
+        if (t.isAccessibilityFontScale) {
+            fbRow.addView(fbLabel, AppleMusicViews.matchWrap(t.dp(8)));
+        } else {
+            LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            fLp.rightMargin = t.dp(10);
+            fbRow.addView(fbLabel, fLp);
+        }
+
         LinearLayout fbChip = AppleMusicViews.makeInteractiveChip(
             activity,
             configStore.getAtmosFallbackQuality().shortLabel(),
@@ -249,7 +209,7 @@ final class DownloadQualitySheets {
         });
         optsCard.addView(fbRow);
 
-        AppleMusicViews.addHairlineDivider(activity, optsCard, t, 18);
+        AppleMusicViews.addHairlineDivider(activity, optsCard, t, 16);
         rememberSwitchHolder[0] = AppleMusicViews.addToggleRow(
             activity,
             optsCard,
@@ -264,19 +224,11 @@ final class DownloadQualitySheets {
         scroll.addView(body, new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ));
-        sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout scrollFrame = BottomSheetHost.wrapWithScrollEdgeFades(activity, scroll, t.sheetBg, true, true, t);
+        sheet.addView(scrollFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Bottom Utility Bar: Follow Native + More Settings
-        BottomSheetHost.addStickyDivider(activity, sheet, t);
-        LinearLayout footer = BottomSheetHost.makeStickyFooterContainer(activity, t);
-
-        TextView nativeBtn = AppleMusicViews.makeCapsuleButton(
-            activity,
-            RinhaStrings.buttonFollowNative(),
-            t.secondaryButtonBg,
-            t.labelPrimary,
-            t
-        );
+        // Equal-Width Calm Utility Footer
+        TextView nativeBtn = AppleMusicViews.makeSecondaryButton(activity, RinhaStrings.buttonFollowNative(), t);
         nativeBtn.setOnClickListener(v -> {
             boolean remember = rememberSwitchHolder[0] != null && rememberSwitchHolder[0].isChecked();
             dialog.dismiss();
@@ -285,28 +237,21 @@ final class DownloadQualitySheets {
             }
         });
 
+        TextView settingsBtn = null;
         if (onOpenSettings != null) {
-            TextView settingsBtn = AppleMusicViews.makeCapsuleButton(
+            settingsBtn = AppleMusicViews.makeCapsuleButton(
                 activity,
                 RinhaStrings.buttonMoreSettings(),
                 t.accentSoftBg,
-                t.accent,
+                t.accentInk,
                 t
             );
             settingsBtn.setOnClickListener(v -> {
                 dialog.dismiss();
                 onOpenSettings.run();
             });
-            LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lLp.rightMargin = t.dp(10);
-            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            footer.addView(nativeBtn, lLp);
-            footer.addView(settingsBtn, rLp);
-        } else {
-            footer.addView(nativeBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ));
         }
+        LinearLayout footer = BottomSheetHost.makeActionFooter(activity, nativeBtn, settingsBtn, t);
         sheet.addView(footer);
 
         BottomSheetHost.showBottomSheetDialog(activity, dialog, sheet, footer, true);
@@ -324,21 +269,24 @@ final class DownloadQualitySheets {
         Dialog dialog = BottomSheetHost.createSheetDialog(activity);
 
         LinearLayout sheet = BottomSheetHost.createSheetRoot(activity, t);
-        View grabber = AppleMusicViews.addDragGrabber(activity, sheet, t);
+        Runnable dismissSheet = () -> BottomSheetHost.dismissAnimated(sheet, dialog, t);
+        View grabber = AppleMusicViews.addDragGrabber(activity, sheet, t, dismissSheet);
         BottomSheetHost.attachSwipeToDismiss(grabber, sheet, dialog, t);
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(t.dp(20), t.dp(2), t.dp(16), t.dp(12));
+        header.setPadding(t.dp(20), t.dp(0), t.dp(12), t.dp(10));
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.addView(AppleMusicViews.makeText(activity, RinhaStrings.defaultQualityTitle(), 19, t.labelPrimary, true));
+        titleCol.addView(AppleMusicViews.makeText(
+            activity, RinhaStrings.defaultQualityTitle(), AppleMusicTheme.TYPE_TITLE, t.labelPrimary, true
+        ));
         TextView sub = AppleMusicViews.makeText(
             activity,
             RinhaStrings.defaultQualitySheetSub(),
-            12.5f,
+            AppleMusicTheme.TYPE_FOOTNOTE,
             t.labelSecondary,
             false
         );
@@ -349,14 +297,15 @@ final class DownloadQualitySheets {
         titleCol.addView(sub, sLp);
 
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tcLp.rightMargin = t.dp(10);
+        tcLp.rightMargin = t.dp(8);
         header.addView(titleCol, tcLp);
         header.addView(AppleMusicViews.makeGlassCircleButton(
             activity,
             AppleMusicViews.Glyph.CLOSE,
             t.labelPrimary,
+            RinhaStrings.close(),
             t,
-            v -> BottomSheetHost.dismissAnimated(sheet, dialog)
+            v -> dismissSheet.run()
         ));
         BottomSheetHost.attachSwipeToDismiss(header, sheet, dialog, t);
         sheet.addView(header);
@@ -364,76 +313,183 @@ final class DownloadQualitySheets {
         ScrollView scroll = BottomSheetHost.makeSheetScrollView(activity);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(t.dp(16), t.dp(2), t.dp(16), t.dp(20));
+        body.setPadding(t.dp(16), t.dp(6), t.dp(16), t.dp(22));
 
-        DownloadQualityPreset current = configStore.getDefaultDownloadQuality();
-        LinearLayout listCard = AppleMusicViews.makeGroupCard(activity, t, 20);
-        List<DownloadQualityPreset> presets = DownloadQualityPreset.defaultSettingPresets();
-        for (int i = 0; i < presets.size(); i++) {
-            if (i > 0) {
-                AppleMusicViews.addHairlineDivider(activity, listCard, t, 64);
-            }
-            DownloadQualityPreset preset = presets.get(i);
-            boolean selected = preset == current;
-
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(t.dp(16), t.dp(13), t.dp(18), t.dp(13));
-            row.setBackground(selected
-                ? AppleMusicViews.clickableTintedRowBg(t.selectedRowBg, t.rippleColor)
-                : AppleMusicViews.clickableRowBg(t.rippleColor));
-            row.setClickable(true);
-
-            BottomSheetHost.QualityVisual qv = BottomSheetHost.qualityVisualOf(preset, t);
-            View iconPlatter = AppleMusicViews.makeIconPlatter(
-                activity, qv.glyph, qv.bg, qv.fg, 34, 18, 9, t
-            );
-            LinearLayout.LayoutParams ipLp = new LinearLayout.LayoutParams(t.dp(34), t.dp(34));
-            ipLp.rightMargin = t.dp(12);
-            row.addView(iconPlatter, ipLp);
-
-            LinearLayout textCol = new LinearLayout(activity);
-            textCol.setOrientation(LinearLayout.VERTICAL);
-            textCol.addView(AppleMusicViews.makeMediumText(
-                activity,
-                preset.title(),
-                15.5f,
-                selected ? t.accent : t.labelPrimary
-            ));
-            String desc = preset == DownloadQualityPreset.DOLBY_ATMOS
-                ? RinhaStrings.atmosOptionSubtitle(configStore.getAtmosFallbackQuality().shortLabel(), deviceNativeAtmos)
-                : preset.description();
-            TextView descView = AppleMusicViews.makeText(activity, desc, 12, t.labelSecondary, false);
-            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            );
-            dLp.topMargin = t.dp(1.5f);
-            textCol.addView(descView, dLp);
-
-            LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            colLp.rightMargin = t.dp(10);
-            row.addView(textCol, colLp);
-
-            if (selected) {
-                AppleMusicViews.GlyphView check = new AppleMusicViews.GlyphView(
-                    activity, AppleMusicViews.Glyph.CHECK, t.accent
-                );
-                row.addView(check, new LinearLayout.LayoutParams(t.dp(18), t.dp(18)));
-            }
-
-            row.setOnClickListener(v -> {
+        body.addView(buildDefaultQualityListCard(
+            activity,
+            configStore.getDefaultDownloadQuality(),
+            configStore.getAtmosFallbackQuality().shortLabel(),
+            deviceNativeAtmos,
+            t,
+            preset -> {
                 configStore.setDefaultDownloadQuality(preset);
                 dialog.dismiss();
-            });
-            listCard.addView(row);
-        }
-        body.addView(listCard);
+            }
+        ));
+
         scroll.addView(body, new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ));
-        sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout scrollFrame = BottomSheetHost.wrapWithScrollEdgeFades(activity, scroll, t.sheetBg, true, false, t);
+        sheet.addView(scrollFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         BottomSheetHost.showBottomSheetDialog(activity, dialog, sheet, body, true);
+    }
+
+    /**
+     * Reusable full-row Default Download Quality selection list shared by both
+     * {@link #showDefaultDownloadQuality} and {@link SettingsSheet}'s in-sheet drill-down.
+     */
+    static LinearLayout buildDefaultQualityListCard(
+        Context context,
+        DownloadQualityPreset current,
+        String atmosFallbackShort,
+        boolean deviceNativeAtmos,
+        AppleMusicTheme t,
+        PresetClickListener onSelect
+    ) {
+        LinearLayout listCard = AppleMusicViews.makeSheetGroupCard(context, t);
+        List<DownloadQualityPreset> presets = DownloadQualityPreset.defaultSettingPresets();
+        for (int i = 0; i < presets.size(); i++) {
+            if (i > 0) {
+                AppleMusicViews.addHairlineDivider(context, listCard, t, 64);
+            }
+            DownloadQualityPreset preset = presets.get(i);
+            boolean selected = preset == current;
+            String desc = preset == DownloadQualityPreset.DOLBY_ATMOS
+                ? RinhaStrings.atmosOptionSubtitle(atmosFallbackShort, deviceNativeAtmos)
+                : preset.description();
+            listCard.addView(makeFormatOptionRow(
+                context,
+                preset,
+                desc,
+                selected,
+                true,
+                t,
+                null,
+                v -> {
+                    if (onSelect != null) {
+                        onSelect.onPresetClicked(preset);
+                    }
+                }
+            ));
+        }
+        return listCard;
+    }
+
+    private static View makeFormatOptionRow(
+        Context context,
+        DownloadQualityPreset preset,
+        String descText,
+        boolean highlighted,
+        boolean showCheckmark,
+        AppleMusicTheme t,
+        TextView[] descOut,
+        View.OnClickListener onClick
+    ) {
+        BottomSheetHost.QualityVisual qv = BottomSheetHost.qualityVisualOf(preset, t);
+
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(t.dp(62));
+        row.setPadding(t.dp(16), t.dp(13), t.dp(16), t.dp(13));
+        row.setBackground(highlighted
+            ? AppleMusicViews.clickableTintedRowBg(t.selectedRowBg, t.rippleColor)
+            : AppleMusicViews.clickableRowBg(t.rippleColor));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setSelected(highlighted);
+        row.setContentDescription(RinhaStrings.a11yQualityFormat(preset.title(), qv.specTag, descText));
+        AppleMusicViews.attachRoleDelegate(row, Button.class.getName(), highlighted);
+        row.setOnClickListener(onClick);
+
+        View iconPlatter = AppleMusicViews.makeIconPlatter(
+            context, qv.glyph, qv.bg, qv.fg, 36, 18, 10, t
+        );
+        LinearLayout.LayoutParams ipLp = (LinearLayout.LayoutParams) iconPlatter.getLayoutParams();
+        ipLp.rightMargin = t.dp(12);
+        row.addView(iconPlatter, ipLp);
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout nameLine = new LinearLayout(context);
+        nameLine.setOrientation(LinearLayout.HORIZONTAL);
+        nameLine.setGravity(Gravity.CENTER_VERTICAL);
+        TextView titleTv = AppleMusicViews.makeSemiboldText(
+            context,
+            preset.title(),
+            AppleMusicTheme.TYPE_BODY,
+            highlighted ? t.accentInk : t.labelPrimary
+        );
+        titleTv.setMaxLines(t.isAccessibilityFontScale ? 2 : 1);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        nameLine.addView(titleTv, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        if (highlighted && !showCheckmark) {
+            TextView lastTag = AppleMusicViews.makeMicroBadge(
+                context, RinhaStrings.badgeLastUsed(), t.accentSoftBg, t.accentInk, t
+            );
+            LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            lLp.leftMargin = t.dp(7);
+            nameLine.addView(lastTag, lLp);
+        }
+        textCol.addView(nameLine);
+
+        TextView descView = AppleMusicViews.makeText(context, descText, AppleMusicTheme.TYPE_FOOTNOTE, t.labelSecondary, false);
+        descView.setMaxLines(t.isAccessibilityFontScale ? 3 : 2);
+        descView.setEllipsize(TextUtils.TruncateAt.END);
+        descView.setLineSpacing(t.dpf(1.5f), 1.0f);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        dLp.topMargin = t.dp(2);
+        textCol.addView(descView, dLp);
+        if (descOut != null && descOut.length > 0) {
+            descOut[0] = descView;
+        }
+
+        if (t.isAccessibilityFontScale) {
+            TextView stackedSpec = AppleMusicViews.makeSpecTag(
+                context, qv.specTag, highlighted ? qv.bg : t.fillQuaternary, highlighted ? qv.fg : t.labelSecondary, t
+            );
+            LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            spLp.topMargin = t.dp(6);
+            textCol.addView(stackedSpec, spLp);
+        }
+
+        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        colLp.rightMargin = t.dp(10);
+        row.addView(textCol, colLp);
+
+        if (!t.isAccessibilityFontScale) {
+            TextView specTag = AppleMusicViews.makeSpecTag(
+                context,
+                qv.specTag,
+                highlighted ? qv.bg : t.fillQuaternary,
+                highlighted ? qv.fg : t.labelSecondary,
+                t
+            );
+            row.addView(specTag);
+        }
+
+        if (showCheckmark && highlighted) {
+            AppleMusicViews.GlyphView check = new AppleMusicViews.GlyphView(
+                context, AppleMusicViews.Glyph.CHECK, t.accentInk
+            );
+            int px = t.scaledIconDp(17f);
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(px, px);
+            cLp.leftMargin = t.dp(8);
+            row.addView(check, cLp);
+        }
+
+        return row;
     }
 }

@@ -16,8 +16,50 @@ public final class RinhaStrings {
     public static String cancel() { return RinhaI18n.pick("Cancel", "取消"); }
     public static String cancelling() { return RinhaI18n.pick("Cancelling…", "取消中"); }
     public static String close() { return RinhaI18n.pick("Close", "关闭"); }
-    public static String saveSettings() { return RinhaI18n.pick("Save Settings", "保存设置"); }
-    public static String settingsSaved() { return RinhaI18n.pick("Settings saved", "设置已保存"); }
+    public static String back() { return RinhaI18n.pick("Back", "返回"); }
+    public static String saveSettings() { return RinhaI18n.pick("Save Changes", "保存更改"); }
+    public static String settingsSaved() { return RinhaI18n.pick("Changes saved", "更改已保存"); }
+    public static String copiedInline() { return RinhaI18n.pick("Copied", "已复制"); }
+    public static String a11yDismissSheet() { return RinhaI18n.pick("Dismiss sheet", "关闭面板"); }
+    public static String a11yClearPath() { return RinhaI18n.pick("Reset to default folder", "重置为默认目录"); }
+    public static String a11yHostTileHint() { return RinhaI18n.pick("Open Apple Music app info", "打开 Apple Music 应用详情"); }
+    public static String a11yQualityFormat(String title, String spec, String desc) {
+        return title + ", " + spec + ". " + desc;
+    }
+    public static String a11yExportProgress(int pct, int index, int total) {
+        return RinhaI18n.pick(
+            "Export progress " + pct + " percent, track " + index + " of " + Math.max(total, 1),
+            "导出进度 " + pct + "%，第 " + index + " 首，共 " + Math.max(total, 1) + " 首"
+        );
+    }
+    public static String a11ySpectrumSummary(int total, String mix) {
+        if (total <= 0) {
+            return hubNoCacheLine();
+        }
+        return RinhaI18n.pick(
+            RinhaI18n.countTracks(total) + " cached. " + (mix == null ? "" : mix),
+            "共 " + total + " 首缓存。" + (mix == null ? "" : mix)
+        );
+    }
+    public static String pathValidationHint() {
+        return RinhaI18n.pick(
+            "Enter an absolute path starting with /sdcard/ (leave empty for default)",
+            "请输入以 /sdcard/ 开头的绝对路径（留空将使用默认目录）"
+        );
+    }
+    public static String hubLibraryTitle() { return RinhaI18n.pick("Offline Library", "离线曲库"); }
+    public static String hubReadyStatus(int pending) {
+        return pending == 0
+            ? RinhaI18n.pick("All Exported", "全部已导出")
+            : RinhaI18n.pick(pending + " Pending", pending + " 首待导出");
+    }
+    public static String hubExportingStatus(int pct) {
+        return RinhaI18n.pick("Exporting " + pct + "%", "导出中 " + pct + "%");
+    }
+    public static String legendHiRes(int n) { return RinhaI18n.pick("Hi-Res " + n, "Hi-Res " + n); }
+    public static String legendLossless(int n) { return RinhaI18n.pick("Lossless " + n, "无损 " + n); }
+    public static String legendAtmos(int n) { return RinhaI18n.pick("Atmos " + n, "全景声 " + n); }
+    public static String legendAac(int n) { return RinhaI18n.pick("AAC " + n, "AAC " + n); }
     public static String rescan() { return RinhaI18n.pick("Rescan", "重新扫描"); }
     public static String refresh() { return RinhaI18n.pick("Refresh", "刷新"); }
     public static String scanning() { return RinhaI18n.pick("Scanning", "扫描中"); }
@@ -557,8 +599,8 @@ public final class RinhaStrings {
     public static String trackLyricsDecrypting() { return RinhaI18n.pick("Decrypting local lyrics…", "正在解密解析本地歌词…"); }
     public static String trackNoCachedLyrics() { return RinhaI18n.pick("No cached lyrics", "无本地缓存歌词"); }
     public static String chipPreviewLyrics() { return RinhaI18n.pick("Preview", "预览歌词"); }
-    public static String buttonReExportOverwrite() { return RinhaI18n.pick("Re-export & Overwrite", "重新导出覆盖"); }
-    public static String buttonExportNow() { return RinhaI18n.pick("Export M4A Now", "立即导出 M4A"); }
+    public static String buttonReExportOverwrite() { return RinhaI18n.pick("Re-export", "重新导出"); }
+    public static String buttonExportNow() { return RinhaI18n.pick("Export M4A", "导出 M4A"); }
 
     public static String lyricsPreviewDefaultTitle() { return RinhaI18n.pick("Lyrics Preview", "歌词预览"); }
 
@@ -712,4 +754,75 @@ public final class RinhaStrings {
     public static String configQualityFixedSummary(String shortLabel) {
         return RinhaI18n.pick("Fixed: " + shortLabel, "固定音质：" + shortLabel);
     }
+
+    // -------------------------------------------------------------------------
+    // About Sheet & Open Source License
+    // -------------------------------------------------------------------------
+
+    public static String aboutTitle() { return RinhaI18n.pick("About", "关于"); }
+    public static String aboutEntryTitle() { return RinhaI18n.pick("About Rinha", "关于 Rinha"); }
+    public static String aboutEntrySub() {
+        return RinhaI18n.pick("Source code, Telegram community & MIT license", "源代码、Telegram 群组与开源许可证");
+    }
+    public static String aboutTagline() {
+        return RinhaI18n.pick(
+            "Pure-Rust lossless audio & offline library companion for Apple Music.",
+            "基于纯 Rust 内核的 Apple Music 无损音质与离线曲库增强模块。"
+        );
+    }
+    public static String aboutBuildBadge(String versionName, long versionCode) {
+        return "v" + versionName + " · Build " + versionCode;
+    }
+    public static String a11yCopyBuildInfo() {
+        return RinhaI18n.pick("Copy version and build information", "复制版本与构建信息");
+    }
+    public static String aboutBuildInfoCopied() {
+        return RinhaI18n.pick("Build info copied", "已复制版本信息");
+    }
+    public static String aboutLinkCopied(String url) {
+        return RinhaI18n.pick("Link copied: " + url, "已复制链接：" + url);
+    }
+
+    public static String sectionCommunityAndCode() {
+        return RinhaI18n.pick("Links & Community", "代码与社区");
+    }
+    public static String aboutSourceCodeTitle() { return RinhaI18n.pick("Source Code", "源代码"); }
+    public static String aboutTelegramTitle() { return RinhaI18n.pick("Telegram Group", "Telegram 群组"); }
+    public static String aboutUpstreamTitle() { return RinhaI18n.pick("Upstream Core", "上游核心项目"); }
+    public static String aboutUpstreamSub() {
+        return RinhaI18n.pick("SyngUp/Rinha · FairPlay key derivation", "SyngUp/Rinha · FairPlay 密钥派生算法");
+    }
+
+    public static String sectionLegalAndCredits() {
+        return RinhaI18n.pick("License & Credits", "许可与致谢");
+    }
+    public static String aboutLicenseTitle() { return RinhaI18n.pick("Open Source License", "开源许可证"); }
+    public static String aboutLicenseSub() {
+        return RinhaI18n.pick("Permissive open-source terms", "查看完整 MIT 开源许可全文");
+    }
+    public static String aboutPrivacyTitle() { return RinhaI18n.pick("Local & Offline", "本地离线处理"); }
+    public static String aboutPrivacySub() {
+        return RinhaI18n.pick("Zero telemetry, zero network requests", "零遥测、零网络请求，只读访问离线缓存");
+    }
+    public static String aboutOfflineBadge() { return RinhaI18n.pick("Offline", "纯离线"); }
+    public static String aboutCreditsTitle() { return RinhaI18n.pick("Credits", "致谢"); }
+    public static String aboutCreditsSub() {
+        return RinhaI18n.pick(
+            "SyngUp! · WorldObservationLog · Named after Kaya Rinha",
+            "SyngUp! · WorldObservationLog · 命名源自贺阳燐羽（Kaya Rinha）"
+        );
+    }
+    public static String aboutFooterNote() {
+        return RinhaI18n.pick(
+            "For personal offline backup of authorized content and technical interoperability research. All audio decryption runs locally on device.",
+            "仅供技术研究与合法授权内容的个人离线备份使用。所有解密与转封装均在设备本地完成。"
+        );
+    }
+
+    public static String licensePageTitle() { return RinhaI18n.pick("MIT License", "MIT 开源许可证"); }
+    public static String licensePageSub() {
+        return RinhaI18n.pick("Rinha for Android · SyngUp!", "Rinha for Android · SyngUp! 开源许可");
+    }
+    public static String buttonCopyLicense() { return RinhaI18n.pick("Copy License", "复制许可全文"); }
+    public static String licenseCopied() { return RinhaI18n.pick("License text copied", "已复制许可证全文"); }
 }

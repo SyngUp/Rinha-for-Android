@@ -12,6 +12,7 @@ import dev.rinha.android.model.HlsVariantSelector;
 import dev.rinha.android.model.LyricsEmbedMode;
 import dev.rinha.android.model.TrackEntry;
 import dev.rinha.android.model.TrackMetadata;
+import dev.rinha.android.ui.AppleMusicTheme;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -38,6 +39,7 @@ public final class ModuleLogicSelfTest {
         testLyricsResolverEndToEnd();
         testNativeResultBytesParsing();
         testLocalizationEnAndZh();
+        testUiThemeContrastAa();
         testRealSampleIfPresent();
         System.out.println("ModuleLogicSelfTest: ALL PASSED");
     }
@@ -500,6 +502,66 @@ public final class ModuleLogicSelfTest {
         } finally {
             RinhaI18n.setConfiguredLanguage(AppLanguage.SYSTEM);
             RinhaI18n.setSystemLocaleSupplier(java.util.Locale::getDefault);
+        }
+    }
+
+    private static void testUiThemeContrastAa() {
+        int lightCanvas = 0xFFF2F2F7;
+        int lightCard = 0xFFFFFFFF;
+        int darkSheet = 0xFF141417;
+        int darkCard = 0xFF1E1E22;
+
+        // Verify all Light Mode typography & signal tokens pass WCAG AA >= 4.5:1
+        assertMinContrast(0xFF111114, lightCard, 15.0, "light primary on card");
+        assertMinContrast(0xFF55555D, lightCard, 7.0, "light secondary on card");
+        assertMinContrast(0xFF55555D, lightCanvas, 6.0, "light secondary on canvas");
+        assertMinContrast(0xFF6B6B74, lightCard, 4.5, "light tertiary on card");
+        assertMinContrast(0xFFFFFFFF, AppleMusicTheme.BRAND_RED, 4.5, "white on light brand crimson");
+        assertMinContrast(AppleMusicTheme.BRAND_RED, lightCard, 4.5, "light brand crimson on card");
+        assertMinContrast(
+            AppleMusicTheme.BRAND_RED,
+            AppleMusicTheme.compositeOver(AppleMusicTheme.withAlpha(AppleMusicTheme.BRAND_RED, 0x15), lightCard),
+            4.5,
+            "light brand crimson on soft tint"
+        );
+        assertMinContrast(AppleMusicTheme.SYSTEM_GREEN_LIGHT, lightCard, 4.5, "light green on card");
+        assertMinContrast(AppleMusicTheme.ATMOS_BLUE_LIGHT, lightCard, 4.5, "light atmos blue on card");
+        assertMinContrast(AppleMusicTheme.HIRES_GOLD_LIGHT, lightCard, 4.5, "light hires gold on card");
+        assertMinContrast(0xFFFFFFFF, AppleMusicTheme.DESTRUCTIVE_LIGHT, 4.5, "white on light destructive");
+
+        // Verify all Dark Mode typography & signal tokens pass WCAG AA >= 4.5:1
+        assertMinContrast(0xFFF5F5F7, darkCard, 14.0, "dark primary on sheet card");
+        assertMinContrast(0xFFA1A1AA, darkCard, 6.0, "dark secondary on sheet card");
+        assertMinContrast(0xFFA1A1AA, darkSheet, 6.5, "dark secondary on sheet");
+        assertMinContrast(0xFF8E8E98, darkCard, 4.5, "dark tertiary on sheet card");
+        assertMinContrast(0xFFFFFFFF, AppleMusicTheme.BRAND_RED_DARK_FILL, 4.5, "white on dark brand button");
+        assertMinContrast(AppleMusicTheme.BRAND_RED_DARK_INK, darkCard, 4.5, "dark brand ink on card");
+        assertMinContrast(
+            AppleMusicTheme.BRAND_RED_DARK_INK,
+            AppleMusicTheme.compositeOver(AppleMusicTheme.withAlpha(AppleMusicTheme.BRAND_RED_DARK_INK, 0x22), darkCard),
+            4.5,
+            "dark brand ink on soft tint"
+        );
+        assertMinContrast(AppleMusicTheme.SYSTEM_GREEN_DARK, darkCard, 4.5, "dark green on card");
+        assertMinContrast(AppleMusicTheme.ATMOS_BLUE_DARK, darkCard, 4.5, "dark atmos blue on card");
+        assertMinContrast(AppleMusicTheme.HIRES_GOLD_DARK, darkCard, 4.5, "dark hires gold on card");
+        assertMinContrast(0xFFFFFFFF, AppleMusicTheme.DESTRUCTIVE_DARK_FILL, 4.5, "white on dark destructive");
+        assertMinContrast(AppleMusicTheme.DESTRUCTIVE_DARK_INK, darkCard, 4.5, "dark destructive ink on card");
+
+        // Verify runtime host key_color guarantor enforces >= 4.6:1 even on legacy #FA233B / #0088FF
+        int fixedLightFill = AppleMusicTheme.ensureContrast(0xFFFA233B, 0xFFFFFFFF, 4.6, false);
+        assertMinContrast(0xFFFFFFFF, fixedLightFill, 4.6, "guaranteed white on legacy #FA233B");
+        int fixedBlueFill = AppleMusicTheme.ensureContrast(0xFF0088FF, 0xFFFFFFFF, 4.6, false);
+        assertMinContrast(0xFFFFFFFF, fixedBlueFill, 4.6, "guaranteed white on legacy #0088FF");
+        int fixedDarkInk = AppleMusicTheme.ensureContrast(0xFFFA233B, darkCard, 4.6, true);
+        assertMinContrast(fixedDarkInk, darkCard, 4.6, "guaranteed dark ink from #FA233B");
+    }
+
+    private static void assertMinContrast(int fg, int bg, double minRatio, String label) {
+        double actual = AppleMusicTheme.contrastRatio(fg, bg);
+        if (actual < minRatio) {
+            throw new AssertionError(label + ": contrast " + String.format(java.util.Locale.US, "%.2f", actual)
+                + ":1 < required " + String.format(java.util.Locale.US, "%.2f", minRatio) + ":1");
         }
     }
 

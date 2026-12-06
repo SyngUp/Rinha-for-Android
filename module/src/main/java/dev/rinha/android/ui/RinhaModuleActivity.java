@@ -18,6 +18,8 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,12 +34,12 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Standalone module manager / companion Activity opened from the launcher or
- * LSPosed / Vector module manager.
+ * Standalone Rinha companion Activity opened from the launcher or LSPosed / Vector manager.
  *
- * Crafted to match Apple Music 7.0.3's edge-to-edge OLED-black / pure-white canvas,
- * 2-column Bento health tiles, inset grouped cards with subtle depth rims, hairline
- * dividers, instant language switcher, and capsule controls.
+ * <p>Implements an inset-grouped acoustic-studio layout with WCAG AA contrast, adaptive
+ * regular-width centering (>= 600 dp), Dynamic Type stacking, shape-coded status badges,
+ * restrained monochrome utility iconography, scroll-edge separation, and equal-width
+ * action controls.
  */
 public final class RinhaModuleActivity extends Activity {
     private static final String APPLE_MUSIC_PKG = "com.apple.android.music";
@@ -62,7 +64,7 @@ public final class RinhaModuleActivity extends Activity {
         String nativeVer = NativeRinha.probeInOwnProcess();
         boolean nativeReady = nativeVer != null && !nativeVer.isEmpty() && !nativeVer.startsWith("unavailable");
 
-        // Root shell: scrollable body + sticky bottom action dock
+        // Root shell: scrollable body with scroll-edge fade + sticky bottom action dock
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackgroundColor(t.canvasBg);
@@ -72,34 +74,44 @@ public final class RinhaModuleActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
 
+        // Adaptive horizontal centering wrapper for tablets / foldables / landscape
+        LinearLayout scrollCenterHost = new LinearLayout(this);
+        scrollCenterHost.setOrientation(LinearLayout.VERTICAL);
+        scrollCenterHost.setGravity(Gravity.CENTER_HORIZONTAL);
+
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         final int baseTopPad = t.dp(20);
         final int baseDockBottomPad = t.dp(16);
-        content.setPadding(t.dp(16), cachedTopInset + baseTopPad, t.dp(16), t.dp(24));
+        final int sidePad = t.dp(16);
+        content.setPadding(sidePad, cachedTopInset + baseTopPad, sidePad, t.dp(24));
 
         // ---------------------------------------------------------------------
-        // Hero Header (Mirrored Apple Music Identity Emblem + Live Status Pill)
+        // Hero Header (Mirrored Emblem + Identity + Accessible Shape+Text Badge)
         // ---------------------------------------------------------------------
-        LinearLayout heroRow = new LinearLayout(this);
-        heroRow.setOrientation(LinearLayout.HORIZONTAL);
-        heroRow.setGravity(Gravity.CENTER_VERTICAL);
-        heroRow.setPadding(t.dp(4), t.dp(6), t.dp(4), t.dp(18));
+        LinearLayout heroWrap = new LinearLayout(this);
+        heroWrap.setOrientation(t.isAccessibilityFontScale ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        heroWrap.setGravity(t.isAccessibilityFontScale ? Gravity.START : Gravity.CENTER_VERTICAL);
+        heroWrap.setPadding(t.dp(4), t.dp(6), t.dp(4), t.dp(20));
 
-        View emblem = AppleMusicViews.makeRinhaEmblem(this, 58, t);
-        LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(t.dp(58), t.dp(58));
+        LinearLayout heroIdentity = new LinearLayout(this);
+        heroIdentity.setOrientation(LinearLayout.HORIZONTAL);
+        heroIdentity.setGravity(Gravity.CENTER_VERTICAL);
+
+        View emblem = AppleMusicViews.makeRinhaEmblem(this, 60, t);
+        LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(t.dp(60), t.dp(60));
         emblemLp.rightMargin = t.dp(14);
-        heroRow.addView(emblem, emblemLp);
+        heroIdentity.addView(emblem, emblemLp);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView brandTitle = AppleMusicViews.makeText(this, "Rinha", 28, t.labelPrimary, true);
+        TextView brandTitle = AppleMusicViews.makeText(this, "Rinha", AppleMusicTheme.TYPE_DISPLAY, t.labelPrimary, true);
         brandTitle.setLetterSpacing(-0.02f);
         titleCol.addView(brandTitle);
         TextView subTitle = AppleMusicViews.makeText(
             this,
             "for Android · v" + ModuleBuildInfo.VERSION_NAME,
-            13.5f,
+            AppleMusicTheme.TYPE_SUBHEAD,
             t.labelSecondary,
             false
         );
@@ -108,60 +120,83 @@ public final class RinhaModuleActivity extends Activity {
         );
         subLp.topMargin = t.dp(1);
         titleCol.addView(subTitle, subLp);
-
-        LinearLayout.LayoutParams titleColLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleColLp.rightMargin = t.dp(10);
-        heroRow.addView(titleCol, titleColLp);
+        heroIdentity.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean envHealthy = host.installed && nativeReady;
-        int pillBg = envHealthy ? t.greenSoftBg : t.brandRedSoftBg;
-        int pillFg = envHealthy ? t.greenFg : AppleMusicTheme.BRAND_RED;
+        int pillBg = envHealthy ? t.greenSoftBg : t.destructiveSoftBg;
+        int pillFg = envHealthy ? t.greenFg : t.destructiveInk;
+        AppleMusicViews.Glyph pillGlyph = envHealthy ? AppleMusicViews.Glyph.CHECK : AppleMusicViews.Glyph.WARNING;
         String pillLabel = envHealthy
             ? RinhaStrings.statusReady()
             : (host.installed ? RinhaStrings.statusCoreError() : RinhaStrings.statusNoHost());
-        heroRow.addView(AppleMusicViews.makeStatusPill(this, pillLabel, pillBg, pillFg, t));
+        View statusBadge = AppleMusicViews.makeStatusBadge(this, pillGlyph, pillLabel, pillBg, pillFg, t);
 
-        content.addView(heroRow);
+        if (t.isAccessibilityFontScale) {
+            heroWrap.addView(heroIdentity, AppleMusicViews.matchWrap(t.dp(10)));
+            heroWrap.addView(statusBadge);
+        } else {
+            LinearLayout.LayoutParams idLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            idLp.rightMargin = t.dp(10);
+            heroWrap.addView(heroIdentity, idLp);
+            heroWrap.addView(statusBadge);
+        }
+        content.addView(heroWrap);
 
         // ---------------------------------------------------------------------
-        // Section 1: Bento Health Tiles + Runtime Specs
+        // Section 1: Unified Hardware & Runtime Spec Card
         // ---------------------------------------------------------------------
         content.addView(AppleMusicViews.makeSectionHeader(this, RinhaStrings.sectionEnvironment(), t));
+        LinearLayout envCard = AppleMusicViews.makeGroupCard(this, t, 20);
 
-        LinearLayout bentoRow = new LinearLayout(this);
-        bentoRow.setOrientation(LinearLayout.HORIZONTAL);
+        boolean stackDiag = t.isAccessibilityFontScale || t.screenWidthDp < 340;
+        LinearLayout diagStrip = new LinearLayout(this);
+        diagStrip.setOrientation(stackDiag ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
 
-        LinearLayout hostTile = makeBentoTile(
-            AppleMusicViews.Glyph.MUSIC_NOTE,
-            t.brandRedSoftBg,
-            AppleMusicTheme.BRAND_RED,
-            host.installed ? AppleMusicTheme.SYSTEM_GREEN : AppleMusicTheme.SYSTEM_RED,
+        LinearLayout hostCell = makeDiagnosticCell(
             RinhaStrings.tileAppleMusic(),
             host.primaryLabel,
             host.secondaryLabel,
+            host.installed,
+            true,
+            RinhaStrings.a11yHostTileHint(),
             t,
             v -> openAppleMusicAppInfo()
         );
-        LinearLayout coreTile = makeBentoTile(
-            AppleMusicViews.Glyph.SHIELD,
-            nativeReady ? t.greenSoftBg : t.brandRedSoftBg,
-            nativeReady ? t.greenFg : AppleMusicTheme.BRAND_RED,
-            nativeReady ? AppleMusicTheme.SYSTEM_GREEN : AppleMusicTheme.SYSTEM_RED,
+        LinearLayout coreCell = makeDiagnosticCell(
             RinhaStrings.tileNativeCore(),
             nativeReady ? nativeVer : RinhaStrings.nativeCoreUnavailable(),
             "arm64-v8a",
+            nativeReady,
+            false,
+            null,
             t,
             null
         );
 
-        LinearLayout.LayoutParams tileLeftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        tileLeftLp.rightMargin = t.dp(10);
-        LinearLayout.LayoutParams tileRightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        bentoRow.addView(hostTile, tileLeftLp);
-        bentoRow.addView(coreTile, tileRightLp);
-        content.addView(bentoRow, AppleMusicViews.matchWrap(t.dp(10)));
+        if (stackDiag) {
+            diagStrip.addView(hostCell, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ));
+            AppleMusicViews.addHairlineDivider(this, diagStrip, t, 16);
+            diagStrip.addView(coreCell, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ));
+        } else {
+            diagStrip.addView(hostCell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            View vDiv = new View(this);
+            vDiv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            vDiv.setBackgroundColor(t.separator);
+            LinearLayout.LayoutParams vdLp = new LinearLayout.LayoutParams(t.hairlinePx(), ViewGroup.LayoutParams.MATCH_PARENT);
+            vdLp.topMargin = t.dp(14);
+            vdLp.bottomMargin = t.dp(14);
+            diagStrip.addView(vDiv, vdLp);
+            diagStrip.addView(coreCell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+        envCard.addView(diagStrip, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
 
-        LinearLayout envCard = AppleMusicViews.makeGroupCard(this, t, 22);
+        AppleMusicViews.addHairlineDivider(this, envCard, t, 16);
         envCard.addView(AppleMusicViews.makeInfoRow(
             this,
             RinhaStrings.labelXposedApi(),
@@ -169,7 +204,7 @@ public final class RinhaModuleActivity extends Activity {
             null,
             t
         ));
-        AppleMusicViews.addHairlineDivider(this, envCard, t, 18);
+        AppleMusicViews.addHairlineDivider(this, envCard, t, 16);
         envCard.addView(AppleMusicViews.makeInfoRow(
             this,
             RinhaStrings.labelModuleScope(),
@@ -177,27 +212,27 @@ public final class RinhaModuleActivity extends Activity {
             null,
             t
         ));
-        AppleMusicViews.addHairlineDivider(this, envCard, t, 18);
+        AppleMusicViews.addHairlineDivider(this, envCard, t, 16);
         envCard.addView(AppleMusicViews.makeInfoRow(
             this,
             RinhaStrings.labelCompatibility(),
             RinhaStrings.valueAmppSafe(),
-            AppleMusicTheme.SYSTEM_GREEN,
+            t.greenFg,
             t
         ));
         content.addView(envCard, AppleMusicViews.matchWrap(t.dp(18)));
 
         // ---------------------------------------------------------------------
-        // Section 2: Native Apple Music Entry Points
+        // Section 2: Native Apple Music Entry Points (Calm Monochrome Platters)
         // ---------------------------------------------------------------------
         content.addView(AppleMusicViews.makeSectionHeader(this, RinhaStrings.sectionBuiltInEntries(), t));
-        LinearLayout entryCard = AppleMusicViews.makeGroupCard(this, t, 22);
+        LinearLayout entryCard = AppleMusicViews.makeGroupCard(this, t, 20);
 
         entryCard.addView(AppleMusicViews.makeActionRow(
             this,
             AppleMusicViews.Glyph.SLIDERS,
-            t.brandRedSoftBg,
-            AppleMusicTheme.BRAND_RED,
+            t.fillTertiary,
+            t.labelPrimary,
             RinhaStrings.entrySettingsTitle(),
             RinhaStrings.entrySettingsSub(),
             null,
@@ -205,13 +240,13 @@ public final class RinhaModuleActivity extends Activity {
             t,
             v -> launchAppleMusic()
         ));
-        AppleMusicViews.addHairlineDivider(this, entryCard, t, 63);
+        AppleMusicViews.addHairlineDivider(this, entryCard, t, 61);
 
         entryCard.addView(AppleMusicViews.makeActionRow(
             this,
             AppleMusicViews.Glyph.ATMOS,
-            t.blueSoftBg,
-            t.blueAccent,
+            t.fillTertiary,
+            t.labelPrimary,
             RinhaStrings.entryDownloadTitle(),
             RinhaStrings.entryDownloadSub(),
             null,
@@ -219,13 +254,13 @@ public final class RinhaModuleActivity extends Activity {
             t,
             v -> launchAppleMusic()
         ));
-        AppleMusicViews.addHairlineDivider(this, entryCard, t, 63);
+        AppleMusicViews.addHairlineDivider(this, entryCard, t, 61);
 
         entryCard.addView(AppleMusicViews.makeActionRow(
             this,
             AppleMusicViews.Glyph.EXPORT,
-            t.greenSoftBg,
-            t.greenFg,
+            t.fillTertiary,
+            t.labelPrimary,
             RinhaStrings.entryDownloadedTitle(),
             RinhaStrings.entryDownloadedSub(),
             null,
@@ -236,18 +271,18 @@ public final class RinhaModuleActivity extends Activity {
         content.addView(entryCard);
         content.addView(
             AppleMusicViews.makeSectionFooter(this, RinhaStrings.builtInEntriesFooter(), t),
-            AppleMusicViews.matchWrap(t.dp(16))
+            AppleMusicViews.matchWrap(t.dp(18))
         );
 
         // ---------------------------------------------------------------------
-        // Section 3: Quick Activation Steps
+        // Section 3: Setup Guide (Restrained Neutral Step Indicators)
         // ---------------------------------------------------------------------
         content.addView(AppleMusicViews.makeSectionHeader(this, RinhaStrings.sectionActivation(), t));
-        LinearLayout guideCard = AppleMusicViews.makeGroupCard(this, t, 22);
+        LinearLayout guideCard = AppleMusicViews.makeGroupCard(this, t, 20);
         guideCard.addView(makeStepRow("1", RinhaStrings.activationStep1(), t));
-        AppleMusicViews.addHairlineDivider(this, guideCard, t, 56);
+        AppleMusicViews.addHairlineDivider(this, guideCard, t, 54);
         guideCard.addView(makeStepRow("2", RinhaStrings.activationStep2(), t));
-        AppleMusicViews.addHairlineDivider(this, guideCard, t, 56);
+        AppleMusicViews.addHairlineDivider(this, guideCard, t, 54);
         guideCard.addView(makeStepRow("3", RinhaStrings.activationStep3(), t));
         content.addView(guideCard, AppleMusicViews.matchWrap(t.dp(18)));
 
@@ -255,7 +290,7 @@ public final class RinhaModuleActivity extends Activity {
         // Section 4: Display Language Switcher
         // ---------------------------------------------------------------------
         content.addView(AppleMusicViews.makeSectionHeader(this, RinhaStrings.sectionLanguage(), t));
-        LinearLayout langCard = AppleMusicViews.makeGroupCard(this, t, 22);
+        LinearLayout langCard = AppleMusicViews.makeGroupCard(this, t, 20);
         LinearLayout langBlock = new LinearLayout(this);
         langBlock.setOrientation(LinearLayout.VERTICAL);
         langBlock.setPadding(t.dp(16), t.dp(14), t.dp(16), t.dp(14));
@@ -264,12 +299,14 @@ public final class RinhaModuleActivity extends Activity {
         langTitleRow.setOrientation(LinearLayout.HORIZONTAL);
         langTitleRow.setGravity(Gravity.CENTER_VERTICAL);
         View globePlatter = AppleMusicViews.makeIconPlatter(
-            this, AppleMusicViews.Glyph.GLOBE, t.indigoSoftBg, t.indigoAccent, 28, 15, 8, t
+            this, AppleMusicViews.Glyph.GLOBE, t.fillTertiary, t.labelPrimary, 28, 15, 8, t
         );
-        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(t.dp(28), t.dp(28));
+        LinearLayout.LayoutParams gLp = (LinearLayout.LayoutParams) globePlatter.getLayoutParams();
         gLp.rightMargin = t.dp(10);
         langTitleRow.addView(globePlatter, gLp);
-        langTitleRow.addView(AppleMusicViews.makeText(this, RinhaStrings.labelDisplayLanguage(), 15, t.labelPrimary, false));
+        langTitleRow.addView(AppleMusicViews.makeMediumText(
+            this, RinhaStrings.labelDisplayLanguage(), AppleMusicTheme.TYPE_CALLOUT, t.labelPrimary
+        ));
         langBlock.addView(langTitleRow, AppleMusicViews.matchWrap(t.dp(12)));
 
         List<AppLanguage> langOptions = AppLanguage.allOptions();
@@ -296,46 +333,90 @@ public final class RinhaModuleActivity extends Activity {
         content.addView(langCard);
         content.addView(
             AppleMusicViews.makeSectionFooter(this, RinhaStrings.companionLanguageFooter(), t),
-            AppleMusicViews.matchWrap(t.dp(8))
+            AppleMusicViews.matchWrap(t.dp(18))
         );
 
+        // ---------------------------------------------------------------------
+        // Section 5: About Rinha (Source Code, Telegram Community, MIT License)
+        // ---------------------------------------------------------------------
+        content.addView(AppleMusicViews.makeSectionHeader(this, RinhaStrings.aboutTitle(), t));
+        LinearLayout aboutCard = AppleMusicViews.makeGroupCard(this, t, 20);
+        aboutCard.addView(AppleMusicViews.makeActionRow(
+            this,
+            AppleMusicViews.Glyph.INFO,
+            t.fillTertiary,
+            t.labelPrimary,
+            RinhaStrings.aboutEntryTitle(),
+            RinhaStrings.aboutEntrySub(),
+            "v" + ModuleBuildInfo.VERSION_NAME,
+            true,
+            t,
+            v -> AboutSheet.show(this, null, null, true)
+        ));
+        content.addView(aboutCard, AppleMusicViews.matchWrap(t.dp(12)));
+
+        int colWidth = t.isRegularWidth
+            ? t.dp(AppleMusicTheme.MAX_CONTENT_WIDTH_DP)
+            : ViewGroup.LayoutParams.MATCH_PARENT;
+        scrollCenterHost.addView(content, new LinearLayout.LayoutParams(colWidth, ViewGroup.LayoutParams.WRAP_CONTENT));
         scroll.addView(
-            content,
+            scrollCenterHost,
             new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         );
-        shell.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Scroll-edge fade smoothly separates scrolling content from the sticky bottom dock
+        FrameLayout scrollStage = new FrameLayout(this);
+        scrollStage.addView(scroll, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        View bottomFade = AppleMusicViews.makeScrollEdgeFade(this, t.canvasBg, false, t);
+        FrameLayout.LayoutParams bfLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, bottomFade.getLayoutParams().height
+        );
+        bfLp.gravity = Gravity.BOTTOM;
+        scrollStage.addView(bottomFade, bfLp);
+
+        shell.addView(scrollStage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // ---------------------------------------------------------------------
-        // Sticky Bottom Action Dock
+        // Sticky Equal-Width Bottom Action Dock (Centered on Regular Widths)
         // ---------------------------------------------------------------------
-        View dockDivider = new View(this);
-        dockDivider.setBackgroundColor(t.separator);
-        shell.addView(dockDivider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, t.hairlinePx()));
+        LinearLayout dockHost = new LinearLayout(this);
+        dockHost.setOrientation(LinearLayout.VERTICAL);
+        dockHost.setGravity(Gravity.CENTER_HORIZONTAL);
+        dockHost.setBackgroundColor(t.canvasBg);
+        dockHost.setPadding(0, t.dp(8), 0, cachedBottomInset + baseDockBottomPad);
 
         LinearLayout bottomDock = new LinearLayout(this);
-        bottomDock.setOrientation(LinearLayout.HORIZONTAL);
+        boolean stackDock = t.isAccessibilityFontScale;
+        bottomDock.setOrientation(stackDock ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         bottomDock.setGravity(Gravity.CENTER_VERTICAL);
-        bottomDock.setBackgroundColor(t.canvasBg);
-        bottomDock.setPadding(t.dp(16), t.dp(12), t.dp(16), cachedBottomInset + baseDockBottomPad);
+        bottomDock.setPadding(sidePad, 0, sidePad, 0);
 
-        TextView appInfoBtn = AppleMusicViews.makeCapsuleButton(
-            this,
-            RinhaStrings.buttonAppInfo(),
-            t.secondaryButtonBg,
-            t.labelPrimary,
-            t
-        );
+        TextView appInfoBtn = AppleMusicViews.makeSecondaryButton(this, RinhaStrings.buttonAppInfo(), t);
         appInfoBtn.setOnClickListener(v -> openAppleMusicAppInfo());
 
         TextView launchBtn = AppleMusicViews.makeBrandCapsuleButton(this, RinhaStrings.buttonOpenAppleMusic(), t);
         launchBtn.setOnClickListener(v -> launchAppleMusic());
 
-        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        leftLp.rightMargin = t.dp(10);
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f);
-        bottomDock.addView(appInfoBtn, leftLp);
-        bottomDock.addView(launchBtn, rightLp);
-        shell.addView(bottomDock);
+        if (stackDock) {
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            pLp.bottomMargin = t.dp(8);
+            bottomDock.addView(launchBtn, pLp);
+            bottomDock.addView(appInfoBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ));
+        } else {
+            LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            leftLp.rightMargin = t.dp(10);
+            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            bottomDock.addView(appInfoBtn, leftLp);
+            bottomDock.addView(launchBtn, rightLp);
+        }
+        dockHost.addView(bottomDock, new LinearLayout.LayoutParams(colWidth, ViewGroup.LayoutParams.WRAP_CONTENT));
+        shell.addView(dockHost);
 
         // Apply real system bar insets cleanly (Android 15+ edge-to-edge safe)
         shell.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -351,8 +432,8 @@ public final class RinhaModuleActivity extends Activity {
             }
             cachedTopInset = topInset;
             cachedBottomInset = bottomInset;
-            content.setPadding(t.dp(16), topInset + baseTopPad, t.dp(16), t.dp(24));
-            bottomDock.setPadding(t.dp(16), t.dp(12), t.dp(16), bottomInset + baseDockBottomPad);
+            content.setPadding(sidePad, topInset + baseTopPad, sidePad, t.dp(24));
+            dockHost.setPadding(0, t.dp(8), 0, bottomInset + baseDockBottomPad);
             return insets;
         });
 
@@ -363,66 +444,75 @@ public final class RinhaModuleActivity extends Activity {
         }
     }
 
-    private LinearLayout makeBentoTile(
-        AppleMusicViews.Glyph glyph,
-        int iconBg,
-        int iconFg,
-        int statusDotColor,
-        String title,
+    private LinearLayout makeDiagnosticCell(
+        String label,
         String primaryValue,
         String secondaryCaption,
+        boolean healthy,
+        boolean showChevron,
+        String accessibilityHint,
         AppleMusicTheme t,
         View.OnClickListener onClick
     ) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setPadding(t.dp(15), t.dp(14), t.dp(15), t.dp(14));
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(t.dp(16), t.dp(14), t.dp(16), t.dp(14));
         if (onClick != null) {
-            tile.setBackground(AppleMusicViews.clickableStrokedRounded(
-                t.cardBg, t.cardStroke, t.hairlinePx(), t.rippleColor, t.dpf(20)
-            ));
-            tile.setClickable(true);
-            tile.setOnClickListener(onClick);
-        } else {
-            tile.setBackground(AppleMusicViews.strokedRoundedRect(
-                t.cardBg, t.cardStroke, t.hairlinePx(), t.dpf(20)
-            ));
+            cell.setBackground(AppleMusicViews.clickableRowBg(t.rippleColor));
+            cell.setClickable(true);
+            cell.setFocusable(true);
+            cell.setOnClickListener(onClick);
+            if (accessibilityHint != null) {
+                cell.setContentDescription(label + ", " + primaryValue + ", " + accessibilityHint);
+            }
+            AppleMusicViews.attachRoleDelegate(cell, Button.class.getName(), null);
         }
-        tile.setClipToOutline(true);
 
         LinearLayout topRow = new LinearLayout(this);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
-        View icon = AppleMusicViews.makeIconPlatter(this, glyph, iconBg, iconFg, 30, 16, 9, t);
-        topRow.addView(icon);
-        View spacer = new View(this);
-        topRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        View dot = new View(this);
-        dot.setBackground(AppleMusicViews.roundedRect(statusDotColor, t.dpf(4)));
-        topRow.addView(dot, new LinearLayout.LayoutParams(t.dp(8), t.dp(8)));
-        tile.addView(topRow, AppleMusicViews.matchWrap(t.dp(12)));
 
-        TextView titleTv = AppleMusicViews.makeMediumText(this, title, 12, t.labelSecondary);
-        titleTv.setSingleLine(true);
+        AppleMusicViews.Glyph statusGlyph = healthy ? AppleMusicViews.Glyph.CHECK : AppleMusicViews.Glyph.WARNING;
+        int statusBg = healthy ? t.greenSoftBg : t.destructiveSoftBg;
+        int statusFg = healthy ? t.greenFg : t.destructiveInk;
+        View icon = AppleMusicViews.makeIconPlatter(this, statusGlyph, statusBg, statusFg, 22, 12, 11, t);
+        LinearLayout.LayoutParams iLp = (LinearLayout.LayoutParams) icon.getLayoutParams();
+        iLp.rightMargin = t.dp(7);
+        topRow.addView(icon, iLp);
+
+        TextView titleTv = AppleMusicViews.makeSemiboldText(this, label, AppleMusicTheme.TYPE_CAPTION, t.labelSecondary);
+        titleTv.setMaxLines(t.isAccessibilityFontScale ? 2 : 1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        tile.addView(titleTv, AppleMusicViews.matchWrap(t.dp(2)));
+        topRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView valTv = AppleMusicViews.makeText(this, primaryValue, 16.5f, t.labelPrimary, true);
-        valTv.setSingleLine(true);
+        if (showChevron) {
+            int chevPx = t.scaledIconDp(12f);
+            topRow.addView(
+                new AppleMusicViews.GlyphView(this, AppleMusicViews.Glyph.CHEVRON_RIGHT, t.labelTertiary),
+                new LinearLayout.LayoutParams(chevPx, chevPx)
+            );
+        }
+        cell.addView(topRow, AppleMusicViews.matchWrap(t.dp(8)));
+
+        TextView valTv = AppleMusicViews.makeTabularMetric(this, primaryValue, 17f, t.labelPrimary);
+        valTv.setMaxLines(2);
         valTv.setEllipsize(TextUtils.TruncateAt.END);
-        tile.addView(valTv);
+        cell.addView(valTv);
 
         if (secondaryCaption != null && !secondaryCaption.isEmpty()) {
-            TextView capTv = AppleMusicViews.makeText(this, secondaryCaption, 11.5f, t.labelSecondary, false);
-            capTv.setSingleLine(true);
+            TextView capTv = AppleMusicViews.makeText(
+                this, secondaryCaption, AppleMusicTheme.TYPE_CAPTION, t.labelSecondary, false
+            );
+            capTv.setFontFeatureSettings("tnum");
+            capTv.setMaxLines(2);
             capTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             );
             cLp.topMargin = t.dp(2);
-            tile.addView(capTv, cLp);
+            cell.addView(capTv, cLp);
         }
-        return tile;
+        return cell;
     }
 
     private void configureEdgeToEdge(AppleMusicTheme t) {
@@ -458,17 +548,21 @@ public final class RinhaModuleActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(t.dp(18), t.dp(13), t.dp(18), t.dp(13));
+        row.setMinimumHeight(t.dp(50));
+        row.setPadding(t.dp(16), t.dp(13), t.dp(16), t.dp(13));
 
-        TextView numBadge = AppleMusicViews.makeText(this, stepNum, 12, AppleMusicTheme.BRAND_RED, true);
+        int badgePx = t.scaledIconDp(24f);
+        TextView numBadge = AppleMusicViews.makeSemiboldText(this, stepNum, AppleMusicTheme.TYPE_CAPTION, t.labelPrimary);
+        numBadge.setFontFeatureSettings("tnum");
         numBadge.setGravity(Gravity.CENTER);
-        numBadge.setBackground(AppleMusicViews.roundedRect(t.brandRedSoftBg, t.dpf(12)));
-        LinearLayout.LayoutParams numLp = new LinearLayout.LayoutParams(t.dp(24), t.dp(24));
+        numBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        numBadge.setBackground(AppleMusicViews.roundedRect(t.fillTertiary, badgePx / 2f));
+        LinearLayout.LayoutParams numLp = new LinearLayout.LayoutParams(badgePx, badgePx);
         numLp.rightMargin = t.dp(14);
         row.addView(numBadge, numLp);
 
-        TextView body = AppleMusicViews.makeText(this, text, 14.5f, t.labelPrimary, false);
-        body.setLineSpacing(t.dpf(1.5f), 1.0f);
+        TextView body = AppleMusicViews.makeText(this, text, AppleMusicTheme.TYPE_CALLOUT, t.labelPrimary, false);
+        body.setLineSpacing(t.dpf(2f), 1.0f);
         row.addView(body, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return row;
     }
