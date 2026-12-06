@@ -10,6 +10,7 @@ for Rinha for Android (Vector / LSPosed / rooted device or emulator).
 .\tools\module-dev.ps1 logs -Follow
 .\tools\module-dev.ps1 export-check
 .\tools\module-dev.ps1 test
+.\tools\module-dev.ps1 release 2.2.0
 #>
 [CmdletBinding()]
 param(
@@ -26,9 +27,14 @@ param(
         "restart-am",
         "export-check",
         "cleanup-legacy-ampp",
-        "test"
+        "test",
+        "release"
     )]
     [string]$Action = "dev",
+
+    [Parameter(Position = 1)]
+    [string]$Version = "",
+    [int]$VersionCode = 0,
 
     [string]$Serial = $env:RINHA_ADB_SERIAL,
     [switch]$Native,
@@ -483,6 +489,87 @@ function Invoke-Test {
     Write-Ok "All Rust workspace tests and Rinha for Android APK verification passed"
 }
 
+function Invoke-ReleasePrepare {
+    $props = Get-ModuleProps
+    $currentVer = $props.versionName
+    $currentCode = [int]$props.versionCode
+
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        throw "Usage: .\tools\module-dev.ps1 release <version> [-VersionCode <int>]  (current: $currentVer / code $currentCode)"
+    }
+
+    $normalized = $Version.Trim()
+    if ($normalized.StartsWith("v")) {
+        $normalized = $normalized.Substring(1)
+    }
+    if ($normalized -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$') {
+        throw "Invalid SemVer '$Version'. Expected e.g. 2.2.0 or 2.2.0-rc.1"
+    }
+
+    $major = [int]$Matches[1]
+    $minor = [int]$Matches[2]
+    $patch = [int]$Matches[3]
+    $targetCode = if ($VersionCode -gt 0) {
+        $VersionCode
+    } else {
+        $computed = ($major * 100) + ($minor * 10) + $patch
+        if ($normalized -eq $currentVer) { $currentCode }
+        elseif ($computed -le $currentCode) { $currentCode + 1 }
+        else { $computed }
+    }
+
+    $tag = "v$normalized"
+    Write-Step "Preparing release $tag (versionName=$normalized, versionCode=$targetCode)"
+
+    $updatedLines = foreach ($line in (Get-Content $ModulePropsPath -Encoding UTF8)) {
+        if ($line -match '^\s*versionName\s*=') {
+            "versionName=$normalized"
+        } elseif ($line -match '^\s*versionCode\s*=') {
+            "versionCode=$targetCode"
+        } else {
+            $line
+        }
+    }
+    [System.IO.File]::WriteAllText($ModulePropsPath, (($updatedLines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    Write-Ok "Updated $ModulePropsPath (versionName=$normalized, versionCode=$targetCode)"
+
+    $changelogPath = Join-Path $RepoRoot "CHANGELOG.md"
+    $hasEntry = $false
+    if (Test-Path $changelogPath) {
+        $changelogText = Get-Content $changelogPath -Raw -Encoding UTF8
+        $escapedVer = [regex]::Escape($normalized)
+        if ($changelogText -match "(?m)^##\s+\[?v?$escapedVer\]?(?:\s*-|\s*$)") {
+            $hasEntry = $true
+        }
+    }
+    if ($hasEntry) {
+        Write-Ok "Found CHANGELOG.md section for $tag"
+    } else {
+        $today = Get-Date -Format "yyyy-MM-dd"
+        Write-Warn "No section for $tag found in CHANGELOG.md yet."
+        Write-Host "  Add '## [$tag] - $today' under CHANGELOG.md before tagging (otherwise CI falls back to git log)." -ForegroundColor Yellow
+    }
+
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $pyCmd) { $pyCmd = Get-Command py -ErrorAction SilentlyContinue }
+    $notesScript = Join-Path $RepoRoot "tools\generate-release-notes.py"
+    if ($pyCmd -and (Test-Path $notesScript)) {
+        Write-Step "Release Notes Preview ($tag)"
+        $pyArgs = @($notesScript, "--tag", $tag, "--strict-version")
+        $metaPath = Join-Path $ModuleDir "build\dist\build-metadata.properties"
+        if ((Test-Path $metaPath) -and (Test-Path $ModuleApkPath)) {
+            $pyArgs += @("--metadata", $metaPath, "--apk", $ModuleApkPath, "--apk-name", "rinha-for-android-$tag.apk")
+        }
+        & $pyCmd.Source @pyArgs
+    }
+
+    Write-Step "Next Steps to Publish $tag"
+    Write-Host "  1. Review/update CHANGELOG.md for $tag"
+    Write-Host "  2. Run full verification:  .\tools\module-dev.ps1 test"
+    Write-Host "  3. Commit and push main:   git add module/module.properties CHANGELOG.md; git commit -m `"chore(release): prepare $tag`"; git push origin main"
+    Write-Host "  4. Tag and trigger CI:     git tag -a $tag -m `"Release $tag`"; git push origin $tag"
+}
+
 switch ($Action) {
     "doctor"              { Invoke-Doctor }
     "setup-mumu"          { Invoke-SetupMuMu }
@@ -495,6 +582,7 @@ switch ($Action) {
     "export-check"        { Invoke-ExportCheck }
     "cleanup-legacy-ampp" { Invoke-CleanupLegacyAmppPlugin }
     "test"                { Invoke-Test }
+    "release"             { Invoke-ReleasePrepare }
     "dev" {
         if ($Native -or -not (Test-Path $NativeSoPath)) {
             Invoke-BuildNative

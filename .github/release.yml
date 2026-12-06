@@ -1,0 +1,32 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - duplicate
+      - invalid
+      - wontfix
+  categories:
+    - title: New Features
+      labels:
+        - enhancement
+        - feature
+    - title: UI & Localization
+      labels:
+        - ui
+        - i18n
+    - title: Native Core (Rust)
+      labels:
+        - native
+        - rust
+    - title: Bug Fixes
+      labels:
+        - bug
+        - fix
+    - title: Documentation & CI
+      labels:
+        - documentation
+        - ci
+        - chore
+    - title: Other Changes
+      labels:
+        - "*"

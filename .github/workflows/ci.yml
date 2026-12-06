@@ -36,6 +36,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Verify release tag matches module.properties
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PROP_VER="$(awk -F= '$1=="versionName" { gsub(/\r/, "", $2); print $2 }' module/module.properties)"
+          echo "Git tag version: ${TAG_VER} | module.properties versionName: ${PROP_VER}"
+          if [[ "${TAG_VER}" != "${PROP_VER}" ]]; then
+            echo "::error::Git tag '${GITHUB_REF_NAME}' does not match module/module.properties versionName='${PROP_VER}'."
+            exit 1
+          fi
+
       - name: Setup JDK 17
         uses: actions/setup-java@v6
         with:
@@ -100,11 +111,13 @@ jobs:
           chmod +x gradlew
           ./gradlew verifyModuleApk
 
-      - name: Upload APK artifact
+      - name: Upload APK & build metadata artifact
         uses: actions/upload-artifact@v7
         with:
           name: rinha-for-android-apk
-          path: module/build/dist/rinha-for-android.apk
+          path: |
+            module/build/dist/rinha-for-android.apk
+            module/build/dist/build-metadata.properties
           if-no-files-found: error
 
   release:
@@ -115,22 +128,50 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download APK artifact
+      - name: Checkout repository with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download APK & build metadata artifact
         uses: actions/download-artifact@v8
         with:
           name: rinha-for-android-apk
           path: dist
 
-      - name: Generate SHA-256 checksum
+      - name: Prepare versioned release assets & checksum
+        id: release_meta
         run: |
-          cd dist
-          sha256sum rinha-for-android.apk > rinha-for-android.apk.sha256
+          TAG="${GITHUB_REF_NAME}"
+          APK_NAME="rinha-for-android-${TAG}.apk"
+          mv "dist/rinha-for-android.apk" "dist/${APK_NAME}"
+          (cd dist && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+
+          PRERELEASE="false"
+          if [[ "${TAG}" == *-* ]]; then
+            PRERELEASE="true"
+          fi
+
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate detailed release notes
+        run: |
+          python3 tools/generate-release-notes.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --metadata "dist/build-metadata.properties" \
+            --apk "dist/${{ steps.release_meta.outputs.apk_name }}" \
+            --strict-version \
+            --output "release-notes.md"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           name: Rinha for Android ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
+          prerelease: ${{ steps.release_meta.outputs.prerelease == 'true' }}
           files: |
-            dist/rinha-for-android.apk
-            dist/rinha-for-android.apk.sha256
+            dist/${{ steps.release_meta.outputs.apk_name }}
+            dist/${{ steps.release_meta.outputs.apk_name }}.sha256

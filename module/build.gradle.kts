@@ -1,4 +1,5 @@
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.Properties
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -502,6 +503,38 @@ tasks.register("verifyModuleApk") {
                 "classes.dex has invalid DEX magic"
             }
         }
-        println("Verified standalone Xposed APK: ${apkFile.absolutePath} (${apkFile.length()} bytes)")
+        val digest = MessageDigest.getInstance("SHA-256")
+        apkFile.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        val apkSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        val certSha256 = Regex("""certificate SHA-256 digest:\s*([0-9a-fA-F]{64})""")
+            .find(sigOut)?.groupValues?.get(1)?.lowercase() ?: ""
+        val certDn = Regex("""certificate DN:\s*(.+)""")
+            .find(sigOut)?.groupValues?.get(1)?.trim() ?: ""
+        val metadataFile = layout.buildDirectory.file("dist/build-metadata.properties").get().asFile
+        metadataFile.writeText(
+            """
+            moduleId=$moduleId
+            moduleName=$moduleName
+            versionName=$moduleVersionName
+            versionCode=$moduleVersionCode
+            minSdk=$minSdkVersion
+            targetSdk=$targetSdkVersion
+            abi=arm64-v8a
+            apkFileName=${apkFile.name}
+            apkSizeBytes=${apkFile.length()}
+            apkSha256=$apkSha256
+            certSha256=$certSha256
+            certDn=$certDn
+            """.trimIndent() + "\n",
+            Charsets.UTF_8,
+        )
+        println("Verified standalone Xposed APK: ${apkFile.absolutePath} (${apkFile.length()} bytes, sha256=$apkSha256)")
     }
 }

@@ -132,4 +132,17 @@ bash tools/build-native.sh
 | `RINHA_RELEASE_KEY_ALIAS` | `keyAlias` | 密钥别名 |
 | `RINHA_RELEASE_KEY_PASSWORD` | `keyPassword` | 密钥密码 |
 
-推送 `v*` 标签（例如 `git tag v2.0.0 && git push origin v2.0.0`）时，`.github/workflows/ci.yml` 会自动执行全套测试、编译 `librinha.so`、构建校验签名 APK 并生成 SHA-256 校验文件发布至 GitHub Release。
+### 发布流程与自动 Release Notes
+
+每次正式发版以根目录 [CHANGELOG.md](../CHANGELOG.md) 与 [module/module.properties](../module/module.properties) 为单一事实源：
+
+1. 使用辅助脚本更新版本号并预览发布说明：
+   ```powershell
+   .\tools\module-dev.ps1 release 2.2.0
+   ```
+2. 在 `CHANGELOG.md` 中完善 `## [v2.2.0] - YYYY-MM-DD` 章节（中英双语；若未填写，CI 会自动按 `git log` 兜底归类生成）。
+3. 运行完整校验 `.\tools\module-dev.ps1 test`，提交并推送 `main`。
+4. 推送版本标签（例如 `git tag -a v2.2.0 -m "Release v2.2.0"; git push origin v2.2.0`）：
+   - `.github/workflows/ci.yml` 会先校验 Git tag 与 `module/module.properties` 的 `versionName` 一致；
+   - 自动运行全套测试、编译 `librinha.so`、打包校验 16KB 对齐签名 APK 并导出 `build-metadata.properties`；
+   - 通过 `tools/generate-release-notes.py` 拼装详尽双语 Release 说明（含版本兼容性表、内联 SHA-256、签名证书指纹、安装升级提示与 `Full Changelog` 对比链接），自动识别预发布标签（`-alpha`/`-beta`/`-rc`），并发布 `rinha-for-android-vX.Y.Z.apk` 与 `.sha256` 校验文件。

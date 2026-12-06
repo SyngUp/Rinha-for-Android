@@ -14,8 +14,8 @@
 - **双模式 Xposed 兼容**：
   - 同一 APK 同时原生适配 **Vector / 现代 LSPosed（libxposed API 102）** 与 **传统 LSPosed / LSPatch（Xposed API 82）**。
   - 内部通过统一 `HookBridge` 抽象层隔离框架差异，采用 fail-open 可插拔 `ModuleFeature` 架构，便于持续扩展新功能。
-- **Apple Music 原生多入口集成（与 AM++ 零冲突共存）**：
-  - **「设置 → Rinha 增强」**：独立模块总控面板，查看 Xposed 框架 / 原生内核 / 各功能健康状态、一键批量导出与统一设置。
+- **Apple Music 原生多入口集成（与 AM++ 零冲突共存，完整中英双语）**：
+  - **「设置 → Rinha 增强」**：独立模块总控面板，查看 Xposed 框架 / 原生内核 / 各功能健康状态、音质分布与导出进度、一键批量导出、界面语言实时切换（`跟随系统 / English / 简体中文`）与统一设置。
   - **下载按钮 & 「设置 → 音频质量」**：无需打开全局「无损音频」开关即可在下载时弹窗选择音质，支持 **杜比全景声（非全景声设备自动解锁下载，无全景声源自动智能回退）**、**Hi-Res 无损**、**无损 ALAC**、**高质量 AAC 256k** 与 **高效 HE-AAC 64k**。
   - **「设置 → 已下载的音乐」**：支持按全部 / 艺人 / 专辑 / 播放列表 / 单曲 / 编辑模式多选导出标准 `.m4a` 文件，通过 Android 10–16 MediaStore 零权限发布至 `/sdcard/Music/Rinha`。
 - **完整 iTunes 标签、封面与离线歌词解密嵌入**：
@@ -26,7 +26,7 @@
 
 ## 安装与使用
 
-1. 前往 [Releases](https://github.com/SyngUp/Rinha-for-Android/releases) 下载最新的 `rinha-for-android.apk`。
+1. 前往 [Releases](https://github.com/SyngUp/Rinha-for-Android/releases) 下载最新的 `rinha-for-android-v*.apk`（各版本详尽更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
 2. 安装至 Android 8.0+（`arm64-v8a`）设备。
 3. 在 **Vector** 或 **LSPosed** 管理器中启用 **Rinha for Android**（`dev.rinha.android`），确认勾选作用域 **Apple Music**（`com.apple.android.music`）。
 4. 强行停止并重新打开 Apple Music，进入 **「设置 → Rinha 增强」** 即可开始使用。

@@ -14,8 +14,8 @@ Part of the [SyngUp!](https://github.com/SyngUp) family — named after [Kaya Ri
 - **Dual-Mode Xposed Compatibility**:
   - Works out of the box on both modern **libxposed API 102** (Vector / modern LSPosed) and **legacy Xposed API 82** (LSPosed / LSPatch) behind a unified `HookBridge` abstraction.
   - Built on a fail-open, pluggable `ModuleFeature` architecture for clean extensibility (including future native audio features).
-- **Native In-App Integration (Conflict-Free with AM++)**:
-  - **Settings → Rinha 增强**: Dedicated module hub showing Xposed framework status, native core status, feature health, batch export, and unified settings.
+- **Native In-App Integration (Conflict-Free with AM++, Bilingual EN / 简体中文)**:
+  - **Settings → Rinha Enhancement (`Rinha 增强`)**: Dedicated module hub showing Xposed framework status, native core status, feature health, visual quality breakdown, batch export, live interface language switching (`Auto / English / 简体中文`), and unified settings.
   - **Download Quality Picker & Settings → Audio Quality**: Choose download quality per download without toggling Apple Music's global Lossless switch — supports **Dolby Atmos** (automatically unlocked for downloading even on non-Atmos devices, with smart fallback when Atmos is unavailable), **Hi-Res Lossless ALAC**, **Lossless ALAC**, **High Quality AAC 256k**, and **High Efficiency HE-AAC 64k**.
   - **Settings → Downloaded Music**: Export downloaded tracks to standard progressive `.m4a` files by single track, artist, album, playlist, edit-mode multi-select, or entire library, published via zero-permission Android MediaStore (`/sdcard/Music/Rinha`).
 - **Complete Metadata, Artwork & Offline Lyrics**:
@@ -26,10 +26,10 @@ Part of the [SyngUp!](https://github.com/SyngUp) family — named after [Kaya Ri
 
 ## Installation
 
-1. Download the latest `rinha-for-android.apk` from [Releases](https://github.com/SyngUp/Rinha-for-Android/releases).
+1. Download the latest `rinha-for-android-v*.apk` from [Releases](https://github.com/SyngUp/Rinha-for-Android/releases) (see [CHANGELOG.md](CHANGELOG.md) for detailed release history).
 2. Install the APK on your Android device (Android 8.0+ / `arm64-v8a`).
 3. Open **Vector** or **LSPosed**, enable **Rinha for Android** (`dev.rinha.android`), and ensure **Apple Music** (`com.apple.android.music`) is checked in its scope.
-4. Force-stop and relaunch Apple Music. Open **Settings → Rinha 增强** to verify status and configure preferences.
+4. Force-stop and relaunch Apple Music. Open **Settings → Rinha Enhancement** to verify status and configure preferences.
 
 > **Upgrading from legacy AM++ plugin?** Preferences are migrated automatically on first launch. Remove the legacy plugin binary so hooks do not run twice.
 
