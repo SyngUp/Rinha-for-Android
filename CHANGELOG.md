@@ -12,6 +12,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### 更新说明（中文）
 - _暂无未发布改动。_
 
+## [v2.3.0] - 2026-12-13
+
+### What's New
+
+#### Highlights
+- **Hi-Res ALAC Playback Fix**: Streaming playback now forces the subscription lease path (Tier 3), bypassing the fast-playback cache and Media API asset URLs, so Hi-Res Lossless ALAC is no longer downgraded.
+- **Standalone Lyrics Files**: Optionally save `.lrc` or `.ttml` lyrics files alongside exported M4A tracks.
+
+#### Added
+- `LeasePlaybackHook` with `HlsManifestInspector` to force lease streaming and refresh stale multi-DRM HLS caches; new "force lease playback" toggle (default on) in Apple Music Audio Quality settings, Rinha Settings and Module Hub.
+- `LyricsFileMode` (LRC / TTML / Off, default Off) with a selector and live path preview in Settings; sidecar files are written via MediaStore (Android 10+) or atomic direct writes.
+
+#### Improved
+- Embedded and sidecar lyrics are resolved in a single pass without re-decrypting or re-parsing TTML.
+
+### 更新说明（中文）
+
+#### 更新亮点
+- **修复 Hi-Res ALAC 播放降级**：在线播放强制走订阅租约（Tier 3）通道，绕过快速播放缓存与 Media API 资源地址，不再降级 Hi-Res 无损 ALAC。
+- **独立歌词文件**：导出 M4A 时可选择同时保存 `.lrc` 或 `.ttml` 歌词文件。
+
+#### 新增
+- 新增 `LeasePlaybackHook` 与 `HlsManifestInspector`，强制租约流式播放并刷新过期的多 DRM HLS 缓存；在「音频质量」设置、Rinha 设置与模块总控中新增「强制租约播放」开关（默认开启）。
+- 新增 `LyricsFileMode`（LRC / TTML / 关闭，默认关闭），设置中提供选择器与实时路径预览；通过 MediaStore（Android 10+）或原子直写保存歌词文件。
+
+#### 优化
+- 内嵌与独立歌词一次性解析，无需重复解密或解析 TTML。
 ## [v2.2.0] - 2026-12-07
 
 ### What's New
