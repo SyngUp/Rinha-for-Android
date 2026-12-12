@@ -11,6 +11,7 @@ import dev.rinha.android.model.DownloadQualityPreset;
 import dev.rinha.android.model.HlsManifestInspector;
 import dev.rinha.android.model.HlsVariantSelector;
 import dev.rinha.android.model.LyricsEmbedMode;
+import dev.rinha.android.model.LyricsFileMode;
 import dev.rinha.android.model.TrackEntry;
 import dev.rinha.android.model.TrackMetadata;
 import dev.rinha.android.ui.AppleMusicTheme;
@@ -93,6 +94,30 @@ public final class ModuleLogicSelfTest {
             m.previewPath("Music/Rinha", true, "x.mp4"),
             "preview folder"
         );
+        assertEq(
+            "Music/Rinha/1-02. 月冷 - 宫阁.m4a\nMusic/Rinha/1-02. 月冷 - 宫阁.lrc",
+            m.previewPath("Music/Rinha", false, "x.mp4", LyricsFileMode.LRC),
+            "preview flat with .lrc sidecar"
+        );
+        assertEq(
+            "Music/Rinha/宫阁/专辑A/02. 月冷.m4a\nMusic/Rinha/宫阁/专辑A/02. 月冷.ttml",
+            m.previewPath("Music/Rinha", true, "x.mp4", LyricsFileMode.TTML),
+            "preview folder with .ttml sidecar"
+        );
+        File m4a = m.resolveOutputFile(new File("/sdcard/Music/Rinha"), "x.mp4", false);
+        assertEq(
+            "1-02. 月冷 - 宫阁.lrc",
+            TrackMetadata.resolveSidecarLyricsFile(m4a, LyricsFileMode.LRC).getName(),
+            "sidecar .lrc filename"
+        );
+        assertEq(
+            "1-02. 月冷 - 宫阁.ttml",
+            TrackMetadata.resolveSidecarLyricsFile(m4a, LyricsFileMode.TTML).getName(),
+            "sidecar .ttml filename"
+        );
+        if (TrackMetadata.resolveSidecarLyricsFile(m4a, LyricsFileMode.OFF) != null) {
+            throw new AssertionError("OFF sidecar mode must resolve to null");
+        }
     }
 
     private static void testContainerProbingSynthetic() throws Exception {
@@ -469,6 +494,33 @@ public final class ModuleLogicSelfTest {
             assertEq("[00:12.00]Hello Atmos", rAtmos.formattedText, "resolver atmos applies offset");
             assertEq(true, rAtmos.spatialOffsetApplied, "resolver atmos spatial flag true");
 
+            // Dual mode: embed LRC + separate .ttml file in one pass
+            LyricsResolver.ResolvedLyrics rEmbedLrcFileTtml = LyricsResolver.resolve(
+                atmosTrack,
+                Collections.singletonList("777888999"),
+                LyricsEmbedMode.LRC,
+                LyricsFileMode.TTML,
+                false,
+                true,
+                false
+            );
+            assertEq("[00:12.00]Hello Atmos", rEmbedLrcFileTtml.formattedText, "dual embed LRC");
+            assertEq(ttml, rEmbedLrcFileTtml.fileText, "dual sidecar raw TTML");
+            assertEq(true, rEmbedLrcFileTtml.hasFileText(), "dual sidecar hasFileText");
+
+            // Sidecar only: embed OFF + separate .lrc file
+            LyricsResolver.ResolvedLyrics rFileOnlyLrc = LyricsResolver.resolve(
+                alacTrack,
+                Collections.singletonList("777888999"),
+                LyricsEmbedMode.OFF,
+                LyricsFileMode.LRC,
+                false,
+                true,
+                false
+            );
+            assertEq("", rFileOnlyLrc.formattedText, "sidecar-only embed empty");
+            assertEq("[00:10.00]Hello Atmos", rFileOnlyLrc.fileText, "sidecar-only .lrc populated");
+
             // Plaintext DB fallback when no encrypted file
             TrackMetadata metaInline = new TrackMetadata(
                 1L, 2L, 3L, 4L, "DBSong", "Alb", "Art", "Art",
@@ -477,9 +529,14 @@ public final class ModuleLogicSelfTest {
             );
             TrackEntry dbTrack = new TrackEntry(new File("a_gr256_aac.mp4"), new File("k"), metaInline);
             LyricsResolver.ResolvedLyrics rInline = LyricsResolver.resolve(
-                dbTrack, Collections.emptyList(), LyricsEmbedMode.LRC, false, true, false
+                dbTrack, Collections.emptyList(), LyricsEmbedMode.LRC, LyricsFileMode.LRC, false, true, false
             );
             assertEq("[00:31.12]又站在你家的门口", rInline.formattedText, "resolver db plaintext fallback");
+            assertEq("[00:31.12]又站在你家的门口", rInline.fileText, "resolver db plaintext sidecar .lrc");
+            LyricsResolver.ResolvedLyrics rInlineTtml = LyricsResolver.resolve(
+                dbTrack, Collections.emptyList(), LyricsEmbedMode.OFF, LyricsFileMode.TTML, false, true, false
+            );
+            assertEq("", rInlineTtml.fileText, "resolver db plaintext does not write bogus .ttml");
         } finally {
             tmpLyrics.delete();
         }
@@ -520,6 +577,28 @@ public final class ModuleLogicSelfTest {
                 RinhaStrings.exportSummaryLine(false, 2, 1, 1, 0, null, "Music/Rinha"),
                 "export summary en"
             );
+            assertEq(
+                "Export complete: 2 exported (2 with lyrics, 2 saved) · Music/Rinha",
+                RinhaStrings.exportSummaryLine(false, 2, 2, 2, 0, 0, null, "Music/Rinha"),
+                "export summary with sidecar en"
+            );
+            assertEq(
+                "Export complete: 1 exported (1 lyrics file) · Music/Rinha",
+                RinhaStrings.exportSummaryLine(false, 1, 0, 1, 0, 0, null, "Music/Rinha"),
+                "export summary sidecar-only en"
+            );
+            assertEq(
+                "Line LRC + Translation · Save .lrc",
+                RinhaStrings.configLyricsSummary(LyricsEmbedMode.LRC, LyricsFileMode.LRC, false, true, false),
+                "config lyrics summary embed+file en"
+            );
+            assertEq(
+                "Save .ttml only",
+                RinhaStrings.configLyricsSummary(LyricsEmbedMode.OFF, LyricsFileMode.TTML, false, true, false),
+                "config lyrics summary file-only ttml en"
+            );
+            assertEq(".lrc File", LyricsFileMode.LRC.label(), "lyrics file mode lrc en");
+            assertEq(LyricsFileMode.TTML, LyricsFileMode.fromId("ttml", LyricsFileMode.OFF), "lyrics file mode fromId");
             assertEq("Hi-Res Lease Streaming", RinhaStrings.featureLeasePlaybackName(), "lease feature name en");
             assertEq("Hi-Res Lease Streaming", RinhaStrings.toggleLeasePlaybackTitle(), "lease toggle title en");
 
@@ -543,6 +622,27 @@ public final class ModuleLogicSelfTest {
                 RinhaStrings.exportSummaryLine(false, 2, 1, 1, 0, null, "Music/Rinha"),
                 "export summary zh"
             );
+            assertEq(
+                "导出完成：成功 2 首（含歌词 2 首，另存 2 份） · Music/Rinha",
+                RinhaStrings.exportSummaryLine(false, 2, 2, 2, 0, 0, null, "Music/Rinha"),
+                "export summary with sidecar zh"
+            );
+            assertEq(
+                "导出完成：成功 1 首（另存歌词 1 份） · Music/Rinha",
+                RinhaStrings.exportSummaryLine(false, 1, 0, 1, 0, 0, null, "Music/Rinha"),
+                "export summary sidecar-only zh"
+            );
+            assertEq(
+                "逐行 LRC + 翻译 · 另存 .lrc",
+                RinhaStrings.configLyricsSummary(LyricsEmbedMode.LRC, LyricsFileMode.LRC, false, true, false),
+                "config lyrics summary embed+file zh"
+            );
+            assertEq(
+                "仅另存 .ttml",
+                RinhaStrings.configLyricsSummary(LyricsEmbedMode.OFF, LyricsFileMode.TTML, false, true, false),
+                "config lyrics summary file-only ttml zh"
+            );
+            assertEq(".lrc 文件", LyricsFileMode.LRC.label(), "lyrics file mode lrc zh");
             assertEq("流媒体 Hi-Res 租约修复", RinhaStrings.featureLeasePlaybackName(), "lease feature name zh");
             assertEq("流媒体 Hi-Res 租约修复", RinhaStrings.toggleLeasePlaybackTitle(), "lease toggle title zh");
 

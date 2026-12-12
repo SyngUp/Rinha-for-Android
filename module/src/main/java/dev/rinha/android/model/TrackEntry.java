@@ -39,6 +39,10 @@ public final class TrackEntry {
         return metadata.resolveOutputFile(rootDirectory, mediaFile.getName(), organizeByFolder);
     }
 
+    public File resolveLyricsFile(File rootDirectory, boolean organizeByFolder, LyricsFileMode lyricsFileMode) {
+        return TrackMetadata.resolveSidecarLyricsFile(resolveOutputFile(rootDirectory, organizeByFolder), lyricsFileMode);
+    }
+
     public boolean isExported(File rootDirectory, boolean organizeByFolder) {
         File target = resolveOutputFile(rootDirectory, organizeByFolder);
         return target.isFile() && target.length() > 0;

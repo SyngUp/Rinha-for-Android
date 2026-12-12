@@ -8,6 +8,7 @@ import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.runtime.ModuleContext;
 import dev.rinha.android.lyrics.LyricsResolver;
 import dev.rinha.android.model.LyricsEmbedMode;
+import dev.rinha.android.model.LyricsFileMode;
 import dev.rinha.android.model.ScanResult;
 import dev.rinha.android.model.TrackEntry;
 import dev.rinha.android.storage.AppleMusicScanner;
@@ -665,7 +666,9 @@ public final class ExportCoordinator {
             LyricsResolver.ResolvedLyrics resolved;
             try {
                 List<String> dsids = scanner.readAccountDsids();
-                LyricsEmbedMode previewMode = configStore.getLyricsEmbedMode() == LyricsEmbedMode.TTML
+                LyricsEmbedMode previewMode = (configStore.getLyricsEmbedMode() == LyricsEmbedMode.TTML
+                    || (configStore.getLyricsEmbedMode() == LyricsEmbedMode.OFF
+                        && configStore.getLyricsFileMode() == LyricsFileMode.TTML))
                     ? LyricsEmbedMode.TTML
                     : LyricsEmbedMode.LRC;
                 resolved = LyricsResolver.resolve(
@@ -691,6 +694,7 @@ public final class ExportCoordinator {
             configStore.isOrganizeByFolder(),
             forceOverwrite || configStore.isOverwriteExisting(),
             configStore.getLyricsEmbedMode(),
+            configStore.getLyricsFileMode(),
             configStore.isLyricsSyllable(),
             configStore.isLyricsTranslation(),
             configStore.isLyricsPronunciation()
@@ -703,6 +707,7 @@ public final class ExportCoordinator {
             summary.cancelled,
             summary.exportedCount,
             summary.lyricsEmbeddedCount,
+            summary.lyricsFilesSavedCount,
             summary.skippedCount,
             summary.errors.size(),
             firstErr,

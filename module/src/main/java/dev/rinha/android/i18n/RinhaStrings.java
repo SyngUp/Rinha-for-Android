@@ -1,5 +1,8 @@
 package dev.rinha.android.i18n;
 
+import dev.rinha.android.model.LyricsEmbedMode;
+import dev.rinha.android.model.LyricsFileMode;
+
 /**
  * Centralized bilingual (English & Simplified Chinese) UI copy for Rinha for Android.
  *
@@ -557,7 +560,7 @@ public final class RinhaStrings {
             ? RinhaI18n.pick(" · Artist / Album folders", " · 按艺人/专辑分目录")
             : RinhaI18n.pick(" · Flat folder", " · 平铺目录"));
     }
-    public static String rowLyricsEmbed() { return RinhaI18n.pick("Lyrics Embedding", "歌词嵌入"); }
+    public static String rowLyricsEmbed() { return RinhaI18n.pick("Lyrics", "歌词导出"); }
     public static String rowLanguage() { return RinhaI18n.pick("Language", "界面语言"); }
     public static String rowLanguageSub() { return RinhaI18n.pick("Tap to switch instantly", "点按即时切换"); }
     public static String sectionModuleStatus() { return RinhaI18n.pick("Module Health", "模块状态"); }
@@ -602,7 +605,9 @@ public final class RinhaStrings {
             "关闭时自动跳过目标目录中已导出的曲目"
         );
     }
-    public static String sectionLyricsEmbed() { return RinhaI18n.pick("Lyrics Embedding (M4A ©lyr)", "歌词嵌入 (M4A ©lyr)"); }
+    public static String sectionLyricsEmbed() { return RinhaI18n.pick("Lyrics", "歌词导出"); }
+    public static String labelLyricsEmbed() { return RinhaI18n.pick("Embed in M4A (©lyr)", "内嵌到 M4A (©lyr)"); }
+    public static String labelLyricsFile() { return RinhaI18n.pick("Save Separate Lyrics File", "同时保存独立歌词文件"); }
     public static String toggleSyllableTitle() { return RinhaI18n.pick("Word-Synced Timestamps (ELRC)", "逐字时间轴 (增强 LRC)"); }
     public static String toggleSyllableSub() {
         return RinhaI18n.pick(
@@ -626,8 +631,8 @@ public final class RinhaStrings {
     }
     public static String lyricsFooter() {
         return RinhaI18n.pick(
-            "Automatically decrypts Apple Music offline lyrics and applies Spatial Audio lyric offset for Dolby Atmos; falls back to library plaintext lyrics for uploaded tracks.",
-            "自动解密 Apple Music 离线歌词并嵌入 M4A，杜比全景声自动应用空间音频歌词偏移；上传/匹配曲目回退曲库明文歌词。"
+            "Automatically decrypts Apple Music offline lyrics and applies Spatial Audio lyric offset for Dolby Atmos; falls back to library plaintext lyrics for uploaded tracks. Separate lyrics files are saved next to each exported M4A.",
+            "自动解密 Apple Music 离线歌词，支持内嵌 M4A 与同目录另存独立歌词文件，杜比全景声自动应用空间音频歌词偏移；上传/匹配曲目回退曲库明文歌词。"
         );
     }
     public static String settingsLanguageFooter() {
@@ -699,12 +704,29 @@ public final class RinhaStrings {
         String firstErr,
         String dirLabel
     ) {
+        return exportSummaryLine(cancelled, exported, lyricsEmbedded, 0, skipped, errorCount, firstErr, dirLabel);
+    }
+
+    public static String exportSummaryLine(
+        boolean cancelled,
+        int exported,
+        int lyricsEmbedded,
+        int lyricsFilesSaved,
+        int skipped,
+        int errorCount,
+        String firstErr,
+        String dirLabel
+    ) {
         StringBuilder sb = new StringBuilder();
         if (RinhaI18n.isChinese()) {
             sb.append(cancelled ? "导出已取消：" : "导出完成：");
             sb.append("成功 ").append(exported).append(" 首");
-            if (lyricsEmbedded > 0) {
+            if (lyricsEmbedded > 0 && lyricsFilesSaved > 0) {
+                sb.append("（含歌词 ").append(lyricsEmbedded).append(" 首，另存 ").append(lyricsFilesSaved).append(" 份）");
+            } else if (lyricsEmbedded > 0) {
                 sb.append("（含歌词 ").append(lyricsEmbedded).append(" 首）");
+            } else if (lyricsFilesSaved > 0) {
+                sb.append("（另存歌词 ").append(lyricsFilesSaved).append(" 份）");
             }
             if (skipped > 0) {
                 sb.append("，跳过 ").append(skipped).append(" 首");
@@ -721,8 +743,14 @@ public final class RinhaStrings {
         }
         sb.append(cancelled ? "Export cancelled: " : "Export complete: ");
         sb.append(exported).append(" exported");
-        if (lyricsEmbedded > 0) {
+        if (lyricsEmbedded > 0 && lyricsFilesSaved > 0) {
+            sb.append(" (").append(lyricsEmbedded).append(" with lyrics, ")
+                .append(lyricsFilesSaved).append(" saved)");
+        } else if (lyricsEmbedded > 0) {
             sb.append(" (").append(lyricsEmbedded).append(" with lyrics)");
+        } else if (lyricsFilesSaved > 0) {
+            sb.append(" (").append(lyricsFilesSaved)
+                .append(lyricsFilesSaved == 1 ? " lyrics file)" : " lyrics files)");
         }
         if (skipped > 0) {
             sb.append(", ").append(skipped).append(" skipped");
@@ -802,6 +830,38 @@ public final class RinhaStrings {
             sb.append(RinhaI18n.pick(" + Romanization", " + 音译"));
         }
         return sb.toString();
+    }
+
+    public static String configLyricsSummary(
+        LyricsEmbedMode embedMode,
+        LyricsFileMode fileMode,
+        boolean syllable,
+        boolean translation,
+        boolean pronunciation
+    ) {
+        LyricsEmbedMode effectiveEmbed = embedMode == null ? LyricsEmbedMode.LRC : embedMode;
+        LyricsFileMode effectiveFile = fileMode == null ? LyricsFileMode.OFF : fileMode;
+        if (!effectiveFile.isEnabled()) {
+            if (effectiveEmbed == LyricsEmbedMode.OFF) {
+                return configLyricsOff();
+            }
+            if (effectiveEmbed == LyricsEmbedMode.TTML) {
+                return configLyricsTtml();
+            }
+            return configLyricsLrc(syllable, translation, pronunciation);
+        }
+        String saveTag = RinhaI18n.pick("Save " + effectiveFile.extension, "另存 " + effectiveFile.extension);
+        if (effectiveEmbed == LyricsEmbedMode.OFF) {
+            if (effectiveFile == LyricsFileMode.LRC) {
+                String lrcSpec = configLyricsLrc(syllable, translation, pronunciation);
+                return RinhaI18n.pick("Save .lrc (" + lrcSpec + ")", "仅另存 .lrc（" + lrcSpec + "）");
+            }
+            return RinhaI18n.pick("Save .ttml only", "仅另存 .ttml");
+        }
+        String embedPart = effectiveEmbed == LyricsEmbedMode.TTML
+            ? configLyricsTtml()
+            : configLyricsLrc(syllable, translation, pronunciation);
+        return embedPart + " · " + saveTag;
     }
     public static String configQualityAskSummary(String lastShortLabel) {
         return RinhaI18n.pick(

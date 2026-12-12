@@ -13,8 +13,10 @@ import dev.rinha.android.NativeRinha;
 import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.lyrics.LyricsResolver;
 import dev.rinha.android.model.LyricsEmbedMode;
+import dev.rinha.android.model.LyricsFileMode;
 import dev.rinha.android.model.ScanResult;
 import dev.rinha.android.model.TrackEntry;
+import dev.rinha.android.model.TrackMetadata;
 import dev.rinha.android.runtime.ModuleContext;
 import java.io.File;
 import java.io.FileInputStream;
@@ -22,6 +24,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -49,12 +52,22 @@ public final class TrackExporter {
         public final boolean organizeByFolder;
         public final boolean overwriteExisting;
         public final LyricsEmbedMode lyricsEmbedMode;
+        public final LyricsFileMode lyricsFileMode;
         public final boolean lyricsSyllable;
         public final boolean lyricsTranslation;
         public final boolean lyricsPronunciation;
 
         public ExportOptions(String outputDirectoryPath, boolean organizeByFolder, boolean overwriteExisting) {
-            this(outputDirectoryPath, organizeByFolder, overwriteExisting, LyricsEmbedMode.LRC, false, true, false);
+            this(
+                outputDirectoryPath,
+                organizeByFolder,
+                overwriteExisting,
+                LyricsEmbedMode.LRC,
+                LyricsFileMode.OFF,
+                false,
+                true,
+                false
+            );
         }
 
         public ExportOptions(
@@ -66,10 +79,33 @@ public final class TrackExporter {
             boolean lyricsTranslation,
             boolean lyricsPronunciation
         ) {
+            this(
+                outputDirectoryPath,
+                organizeByFolder,
+                overwriteExisting,
+                lyricsEmbedMode,
+                LyricsFileMode.OFF,
+                lyricsSyllable,
+                lyricsTranslation,
+                lyricsPronunciation
+            );
+        }
+
+        public ExportOptions(
+            String outputDirectoryPath,
+            boolean organizeByFolder,
+            boolean overwriteExisting,
+            LyricsEmbedMode lyricsEmbedMode,
+            LyricsFileMode lyricsFileMode,
+            boolean lyricsSyllable,
+            boolean lyricsTranslation,
+            boolean lyricsPronunciation
+        ) {
             this.outputDirectoryPath = outputDirectoryPath;
             this.organizeByFolder = organizeByFolder;
             this.overwriteExisting = overwriteExisting;
             this.lyricsEmbedMode = lyricsEmbedMode == null ? LyricsEmbedMode.LRC : lyricsEmbedMode;
+            this.lyricsFileMode = lyricsFileMode == null ? LyricsFileMode.OFF : lyricsFileMode;
             this.lyricsSyllable = lyricsSyllable;
             this.lyricsTranslation = lyricsTranslation;
             this.lyricsPronunciation = lyricsPronunciation;
@@ -81,6 +117,7 @@ public final class TrackExporter {
         public final int exportedCount;
         public final int skippedCount;
         public final int lyricsEmbeddedCount;
+        public final int lyricsFilesSavedCount;
         public final boolean cancelled;
         public final List<String> errors;
         public final List<File> exportedFiles;
@@ -94,10 +131,24 @@ public final class TrackExporter {
             List<String> errors,
             List<File> exportedFiles
         ) {
+            this(outputDirectory, exportedCount, skippedCount, lyricsEmbeddedCount, 0, cancelled, errors, exportedFiles);
+        }
+
+        public ExportSummary(
+            File outputDirectory,
+            int exportedCount,
+            int skippedCount,
+            int lyricsEmbeddedCount,
+            int lyricsFilesSavedCount,
+            boolean cancelled,
+            List<String> errors,
+            List<File> exportedFiles
+        ) {
             this.outputDirectory = outputDirectory;
             this.exportedCount = exportedCount;
             this.skippedCount = skippedCount;
             this.lyricsEmbeddedCount = lyricsEmbeddedCount;
+            this.lyricsFilesSavedCount = lyricsFilesSavedCount;
             this.cancelled = cancelled;
             this.errors = Collections.unmodifiableList(errors);
             this.exportedFiles = Collections.unmodifiableList(exportedFiles);
@@ -125,6 +176,34 @@ public final class TrackExporter {
             this.nativeResult = nativeResult;
             this.exportedBytes = exportedBytes;
             this.usedDirectFs = usedDirectFs;
+        }
+    }
+
+    private static final class SidecarWriteOutcome {
+        final boolean written;
+        final boolean usedDirectFs;
+
+        SidecarWriteOutcome(boolean written, boolean usedDirectFs) {
+            this.written = written;
+            this.usedDirectFs = usedDirectFs;
+        }
+
+        static SidecarWriteOutcome skipped() {
+            return new SidecarWriteOutcome(false, false);
+        }
+
+        static SidecarWriteOutcome written(boolean usedDirectFs) {
+            return new SidecarWriteOutcome(true, usedDirectFs);
+        }
+    }
+
+    private static final class ScanTarget {
+        final File file;
+        final String mimeType;
+
+        ScanTarget(File file, String mimeType) {
+            this.file = file;
+            this.mimeType = mimeType;
         }
     }
 
@@ -165,16 +244,18 @@ public final class TrackExporter {
         File rootDir = new File(options.outputDirectoryPath);
         NativeRinha.ensureLoaded(runtime);
 
-        List<String> accountDsids = options.lyricsEmbedMode.isEnabled()
+        boolean needAnyLyrics = options.lyricsEmbedMode.isEnabled() || options.lyricsFileMode.isEnabled();
+        List<String> accountDsids = needAnyLyrics
             ? scanner.readAccountDsids()
             : Collections.emptyList();
 
         int exported = 0;
         int skipped = 0;
         int lyricsEmbedded = 0;
+        int lyricsFilesSaved = 0;
         boolean cancelled = false;
         List<String> errors = new ArrayList<>();
-        List<File> directExportedFiles = new ArrayList<>();
+        List<ScanTarget> directScanTargets = new ArrayList<>();
         List<File> allExportedFiles = new ArrayList<>();
         int total = tracks.size();
 
@@ -207,12 +288,14 @@ public final class TrackExporter {
 
             try {
                 String lyricsText = "";
+                String lyricsFileText = "";
                 String lyricsLogNote = "";
-                if (options.lyricsEmbedMode.isEnabled() && track.metadata != null && track.metadata.hasLocalLyrics()) {
+                if (needAnyLyrics && track.metadata != null && track.metadata.hasLocalLyrics()) {
                     LyricsResolver.ResolvedLyrics resolved = LyricsResolver.resolve(
                         track,
                         accountDsids,
                         options.lyricsEmbedMode,
+                        options.lyricsFileMode,
                         options.lyricsSyllable,
                         options.lyricsTranslation,
                         options.lyricsPronunciation
@@ -220,6 +303,9 @@ public final class TrackExporter {
                     if (resolved.hasEmbeddableText()) {
                         lyricsText = resolved.formattedText;
                         lyricsLogNote = ", lyrics=" + resolved.statusLabel + " (" + lyricsText.length() + " chars)";
+                    }
+                    if (resolved.hasFileText()) {
+                        lyricsFileText = resolved.fileText;
                     }
                 }
 
@@ -232,10 +318,44 @@ public final class TrackExporter {
                 );
 
                 if (outcome.usedDirectFs) {
-                    directExportedFiles.add(target);
+                    directScanTargets.add(new ScanTarget(target, "audio/mp4"));
                 }
                 allExportedFiles.add(target);
-                runtime.log("Exported " + target.getAbsolutePath() + " (" + outcome.nativeResult + lyricsLogNote + ")", null);
+
+                String sidecarLogNote = "";
+                if (options.lyricsFileMode.isEnabled() && !lyricsFileText.isEmpty()) {
+                    File lyricsTarget = TrackMetadata.resolveSidecarLyricsFile(target, options.lyricsFileMode);
+                    if (lyricsTarget != null) {
+                        try {
+                            SidecarWriteOutcome sidecar = writeLyricsSidecar(
+                                lyricsTarget,
+                                lyricsFileText,
+                                options.lyricsFileMode,
+                                options.overwriteExisting
+                            );
+                            if (sidecar.written) {
+                                lyricsFilesSaved++;
+                                sidecarLogNote = ", lyricsFile=" + lyricsTarget.getName()
+                                    + " (" + lyricsFileText.length() + " chars)";
+                                if (sidecar.usedDirectFs) {
+                                    directScanTargets.add(new ScanTarget(lyricsTarget, options.lyricsFileMode.mimeType));
+                                }
+                            }
+                        } catch (Throwable sidecarErr) {
+                            String reason = sidecarErr.getMessage() == null
+                                ? sidecarErr.getClass().getSimpleName()
+                                : sidecarErr.getMessage();
+                            errors.add(track.displayLabel() + " (" + options.lyricsFileMode.extension + "): " + reason);
+                            runtime.log("Standalone lyrics write failed for " + lyricsTarget.getAbsolutePath(), sidecarErr);
+                        }
+                    }
+                }
+
+                runtime.log(
+                    "Exported " + target.getAbsolutePath()
+                        + " (" + outcome.nativeResult + lyricsLogNote + sidecarLogNote + ")",
+                    null
+                );
                 exported++;
                 if (!lyricsText.isEmpty()) {
                     lyricsEmbedded++;
@@ -250,8 +370,17 @@ public final class TrackExporter {
             }
         }
 
-        notifyMediaScanner(directExportedFiles);
-        return new ExportSummary(rootDir, exported, skipped, lyricsEmbedded, cancelled, errors, allExportedFiles);
+        notifyMediaScanner(directScanTargets);
+        return new ExportSummary(
+            rootDir,
+            exported,
+            skipped,
+            lyricsEmbedded,
+            lyricsFilesSaved,
+            cancelled,
+            errors,
+            allExportedFiles
+        );
     }
 
     private DirectExportOutcome exportSingleTrackStreaming(
@@ -464,6 +593,206 @@ public final class TrackExporter {
     }
 
     /**
+     * Writes a standalone sidecar lyrics file ({@code .lrc} or {@code .ttml}) alongside the exported M4A.
+     * Uses Android MediaStore on Android 10+ Scoped Storage (with {@code MediaStore.Files} for
+     * {@code Music/} &amp; {@code Documents/} and {@code MediaStore.Downloads} for {@code Download/}),
+     * falling back to atomic direct filesystem writes when applicable.
+     */
+    private SidecarWriteOutcome writeLyricsSidecar(
+        File lyricsTarget,
+        String content,
+        LyricsFileMode fileMode,
+        boolean overwrite
+    ) throws IOException {
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length == 0) {
+            return SidecarWriteOutcome.skipped();
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            MediaStoreLocation loc = resolveLyricsMediaStoreLocation(lyricsTarget);
+            if (loc != null) {
+                return writeLyricsToMediaStore(lyricsTarget, loc, bytes, fileMode, overwrite);
+            }
+        }
+        return writeLyricsToFilesystem(lyricsTarget, bytes, overwrite);
+    }
+
+    private SidecarWriteOutcome writeLyricsToMediaStore(
+        File lyricsTarget,
+        MediaStoreLocation loc,
+        byte[] bytes,
+        LyricsFileMode fileMode,
+        boolean overwrite
+    ) throws IOException {
+        ContentResolver resolver = runtime.getApplication().getContentResolver();
+        Uri existing = findMediaStoreUri(resolver, loc);
+        if (existing != null) {
+            if (!overwrite) {
+                return SidecarWriteOutcome.skipped();
+            }
+            boolean deleted = false;
+            try {
+                deleted = resolver.delete(existing, null, null) > 0;
+            } catch (Throwable ignored) {
+            }
+            if (!deleted) {
+                // If delete was denied, attempt in-place truncate write before inserting a fresh row.
+                try (OutputStream out = resolver.openOutputStream(existing, "wt")) {
+                    if (out != null) {
+                        out.write(bytes);
+                        out.flush();
+                        return SidecarWriteOutcome.written(false);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } else if (!overwrite && lyricsTarget.isFile() && lyricsTarget.length() > 0) {
+            return SidecarWriteOutcome.skipped();
+        }
+
+        Uri inserted = insertLyricsMediaStoreRow(resolver, loc, fileMode);
+        if (inserted == null) {
+            // Fallback to direct filesystem if MediaStore rejected the insert (e.g. legacy OEM ROM).
+            try {
+                return writeLyricsToFilesystem(lyricsTarget, bytes, overwrite);
+            } catch (IOException fsError) {
+                throw new IOException(RinhaStrings.errMediaStoreCreate(loc.relativePath + loc.displayName), fsError);
+            }
+        }
+
+        try {
+            try (OutputStream out = resolver.openOutputStream(inserted, "w")) {
+                if (out == null) {
+                    throw new IOException(RinhaStrings.errMediaStoreStream());
+                }
+                out.write(bytes);
+                out.flush();
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            resolver.update(inserted, done, null, null);
+            return SidecarWriteOutcome.written(false);
+        } catch (Throwable error) {
+            try {
+                resolver.delete(inserted, null, null);
+            } catch (Throwable ignored) {
+            }
+            if (error instanceof IOException) {
+                throw (IOException) error;
+            }
+            throw new IOException(error.getMessage(), error);
+        }
+    }
+
+    private Uri insertLyricsMediaStoreRow(
+        ContentResolver resolver,
+        MediaStoreLocation loc,
+        LyricsFileMode fileMode
+    ) {
+        if (fileMode != null && !fileMode.mimeType.isEmpty()) {
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, loc.displayName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, fileMode.mimeType);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, loc.relativePath);
+                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                Uri uri = resolver.insert(loc.collectionUri, values);
+                if (uri != null) {
+                    return uri;
+                }
+            } catch (Throwable ignored) {
+                // Retry without explicit MIME_TYPE so MediaProvider infers from extension without appending .txt.
+            }
+        }
+        try {
+            ContentValues fallbackValues = new ContentValues();
+            fallbackValues.put(MediaStore.MediaColumns.DISPLAY_NAME, loc.displayName);
+            fallbackValues.put(MediaStore.MediaColumns.RELATIVE_PATH, loc.relativePath);
+            fallbackValues.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            return resolver.insert(loc.collectionUri, fallbackValues);
+        } catch (Throwable error) {
+            runtime.log("MediaStore lyrics insert failed for " + loc.relativePath + loc.displayName, error);
+            return null;
+        }
+    }
+
+    private SidecarWriteOutcome writeLyricsToFilesystem(
+        File lyricsTarget,
+        byte[] bytes,
+        boolean overwrite
+    ) throws IOException {
+        if (lyricsTarget.exists() && !overwrite) {
+            return SidecarWriteOutcome.skipped();
+        }
+        File parentDir = lyricsTarget.getParentFile();
+        if (parentDir != null && !parentDir.isDirectory() && !parentDir.mkdirs()) {
+            throw new IOException(RinhaStrings.errCreateDir(parentDir.getAbsolutePath()));
+        }
+        File partial = new File(parentDir, lyricsTarget.getName() + ".part");
+        if (partial.exists()) {
+            partial.delete();
+        }
+        try {
+            try (FileOutputStream out = new FileOutputStream(partial)) {
+                out.write(bytes);
+                out.flush();
+                out.getFD().sync();
+            }
+            if (lyricsTarget.exists()) {
+                if (!overwrite) {
+                    partial.delete();
+                    return SidecarWriteOutcome.skipped();
+                }
+                if (!lyricsTarget.delete()) {
+                    throw new IOException(RinhaStrings.errOverwriteFile(lyricsTarget.getName()));
+                }
+            }
+            if (!partial.renameTo(lyricsTarget)) {
+                throw new IOException(RinhaStrings.errWriteTargetFile(lyricsTarget.getName()));
+            }
+            return SidecarWriteOutcome.written(true);
+        } catch (Throwable error) {
+            if (partial.exists()) {
+                partial.delete();
+            }
+            if (error instanceof IOException) {
+                throw (IOException) error;
+            }
+            throw new IOException(error.getMessage(), error);
+        }
+    }
+
+    private static MediaStoreLocation resolveLyricsMediaStoreLocation(File target) {
+        if (Build.VERSION.SDK_INT < 29 || target == null) {
+            return null;
+        }
+        File parent = target.getParentFile();
+        if (parent == null) {
+            return null;
+        }
+        String rel = extractRelativePrefix(parent);
+        if (rel == null) {
+            return null;
+        }
+        String lower = rel.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("download/")) {
+            return new MediaStoreLocation(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                rel,
+                target.getName()
+            );
+        }
+        if (lower.startsWith("music/") || lower.startsWith("documents/")) {
+            return new MediaStoreLocation(
+                MediaStore.Files.getContentUri("external"),
+                rel,
+                target.getName()
+            );
+        }
+        return null;
+    }
+
+    /**
      * Checks whether a target .m4a already exists (via direct FS or Scoped Storage MediaStore)
      * and returns its byte size, or 0 if not present.
      */
@@ -656,16 +985,17 @@ public final class TrackExporter {
         return (rel + (displayName == null ? "" : displayName)).toLowerCase(Locale.ROOT);
     }
 
-    private void notifyMediaScanner(List<File> files) {
-        if (files.isEmpty()) {
+    private void notifyMediaScanner(List<ScanTarget> targets) {
+        if (targets.isEmpty()) {
             return;
         }
         try {
-            String[] paths = new String[files.size()];
-            String[] mimes = new String[files.size()];
-            for (int i = 0; i < files.size(); i++) {
-                paths[i] = files.get(i).getAbsolutePath();
-                mimes[i] = "audio/mp4";
+            String[] paths = new String[targets.size()];
+            String[] mimes = new String[targets.size()];
+            for (int i = 0; i < targets.size(); i++) {
+                ScanTarget item = targets.get(i);
+                paths[i] = item.file.getAbsolutePath();
+                mimes[i] = item.mimeType;
             }
             MediaScannerConnection.scanFile(runtime.getApplication(), paths, mimes, null);
         } catch (Throwable error) {

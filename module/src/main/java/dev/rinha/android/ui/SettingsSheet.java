@@ -23,6 +23,7 @@ import dev.rinha.android.i18n.AppLanguage;
 import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.model.DownloadQualityPreset;
 import dev.rinha.android.model.LyricsEmbedMode;
+import dev.rinha.android.model.LyricsFileMode;
 import dev.rinha.android.model.TrackEntry;
 import dev.rinha.android.model.TrackMetadata;
 import dev.rinha.android.runtime.ModuleContext;
@@ -121,6 +122,12 @@ final class SettingsSheet {
         };
         final DownloadQualityPreset[] selectedFallback = new DownloadQualityPreset[] {
             configStore.getAtmosFallbackQuality()
+        };
+        final LyricsEmbedMode[] selectedLyricsMode = new LyricsEmbedMode[] {
+            configStore.getLyricsEmbedMode()
+        };
+        final LyricsFileMode[] selectedLyricsFileMode = new LyricsFileMode[] {
+            configStore.getLyricsFileMode()
         };
         final BottomSheetHost.SheetNavigationHost[] navHostHolder = new BottomSheetHost.SheetNavigationHost[1];
 
@@ -374,7 +381,12 @@ final class SettingsSheet {
             String compactDir = ModuleConfigStore.compactDirectoryLabel(effectiveDir);
             boolean organized = folderSwitchHolder[0] != null && folderSwitchHolder[0].isChecked();
             if (previewTextHolder[0] != null) {
-                previewTextHolder[0].setText(previewMeta.previewPath(compactDir, organized, previewFallback));
+                previewTextHolder[0].setText(previewMeta.previewPath(
+                    compactDir,
+                    organized,
+                    previewFallback,
+                    selectedLyricsFileMode[0]
+                ));
             }
             int matchedPreset = presetDirs.indexOf(effectiveDir);
             dirSeg.setSelectedIndex(matchedPreset, false);
@@ -438,19 +450,19 @@ final class SettingsSheet {
         syncPreview.run();
 
         // ---------------------------------------------------------------------
-        // Section 3: Lyrics Embedding (©lyr)
+        // Section 3: Lyrics Export (M4A ©lyr + Separate Lyrics File)
         // ---------------------------------------------------------------------
         body.addView(AppleMusicViews.makeSectionHeader(activity, RinhaStrings.sectionLyricsEmbed(), t));
         LinearLayout lyricsCard = AppleMusicViews.makeSheetGroupCard(activity, t);
 
         List<LyricsEmbedMode> lyricsModes = LyricsEmbedMode.allModes();
-        final LyricsEmbedMode[] selectedLyricsMode = new LyricsEmbedMode[] {
-            configStore.getLyricsEmbedMode()
-        };
-
         LinearLayout lyricsSegWrap = new LinearLayout(activity);
         lyricsSegWrap.setOrientation(LinearLayout.VERTICAL);
         lyricsSegWrap.setPadding(t.dp(16), t.dp(14), t.dp(16), t.dp(13));
+        lyricsSegWrap.addView(
+            AppleMusicViews.makeMediumText(activity, RinhaStrings.labelLyricsEmbed(), AppleMusicTheme.TYPE_BODY, t.labelPrimary),
+            AppleMusicViews.matchWrap(t.dp(8))
+        );
 
         AppleMusicViews.AppleSegmentedControl lyricsSeg = new AppleMusicViews.AppleSegmentedControl(
             activity,
@@ -464,6 +476,34 @@ final class SettingsSheet {
         );
         lyricsSegWrap.addView(lyricsModeDesc);
         lyricsCard.addView(lyricsSegWrap);
+
+        AppleMusicViews.addHairlineDivider(activity, lyricsCard, t, 16);
+
+        List<LyricsFileMode> lyricsFileModes = LyricsFileMode.allModes();
+        LinearLayout lyricsFileWrap = new LinearLayout(activity);
+        lyricsFileWrap.setOrientation(LinearLayout.VERTICAL);
+        lyricsFileWrap.setPadding(t.dp(16), t.dp(14), t.dp(16), t.dp(13));
+        lyricsFileWrap.addView(
+            AppleMusicViews.makeMediumText(activity, RinhaStrings.labelLyricsFile(), AppleMusicTheme.TYPE_BODY, t.labelPrimary),
+            AppleMusicViews.matchWrap(t.dp(8))
+        );
+
+        AppleMusicViews.AppleSegmentedControl lyricsFileSeg = new AppleMusicViews.AppleSegmentedControl(
+            activity,
+            t,
+            Arrays.asList(
+                lyricsFileModes.get(0).label(),
+                lyricsFileModes.get(1).label(),
+                lyricsFileModes.get(2).label()
+            )
+        );
+        lyricsFileWrap.addView(lyricsFileSeg, AppleMusicViews.matchWrap(t.dp(8)));
+
+        TextView lyricsFileDesc = AppleMusicViews.makeText(
+            activity, selectedLyricsFileMode[0].description(), AppleMusicTheme.TYPE_FOOTNOTE, t.labelSecondary, false
+        );
+        lyricsFileWrap.addView(lyricsFileDesc);
+        lyricsCard.addView(lyricsFileWrap);
 
         LinearLayout lrcSubOptions = new LinearLayout(activity);
         lrcSubOptions.setOrientation(LinearLayout.VERTICAL);
@@ -501,13 +541,23 @@ final class SettingsSheet {
 
         Runnable syncLyricsUi = () -> {
             lyricsModeDesc.setText(selectedLyricsMode[0].description());
-            lrcSubOptions.setVisibility(selectedLyricsMode[0] == LyricsEmbedMode.LRC ? View.VISIBLE : View.GONE);
+            lyricsFileDesc.setText(selectedLyricsFileMode[0].description());
+            boolean usesLrc = selectedLyricsMode[0] == LyricsEmbedMode.LRC
+                || selectedLyricsFileMode[0] == LyricsFileMode.LRC;
+            lrcSubOptions.setVisibility(usesLrc ? View.VISIBLE : View.GONE);
         };
         int initLyricsIdx = Math.max(0, lyricsModes.indexOf(selectedLyricsMode[0]));
         lyricsSeg.setSelectedIndex(initLyricsIdx, false);
         lyricsSeg.setOnSelectListener(idx -> {
             selectedLyricsMode[0] = lyricsModes.get(idx);
             syncLyricsUi.run();
+        });
+        int initLyricsFileIdx = Math.max(0, lyricsFileModes.indexOf(selectedLyricsFileMode[0]));
+        lyricsFileSeg.setSelectedIndex(initLyricsFileIdx, false);
+        lyricsFileSeg.setOnSelectListener(idx -> {
+            selectedLyricsFileMode[0] = lyricsFileModes.get(idx);
+            syncLyricsUi.run();
+            syncPreview.run();
         });
         syncLyricsUi.run();
 
@@ -530,6 +580,7 @@ final class SettingsSheet {
             configStore.setDefaultDownloadQuality(selectedDefault[0]);
             configStore.setAtmosFallbackQuality(selectedFallback[0]);
             configStore.setLyricsEmbedMode(selectedLyricsMode[0]);
+            configStore.setLyricsFileMode(selectedLyricsFileMode[0]);
             configStore.setLyricsSyllable(syllableSwitch.isChecked());
             configStore.setLyricsTranslation(translationSwitch.isChecked());
             configStore.setLyricsPronunciation(pronunciationSwitch.isChecked());

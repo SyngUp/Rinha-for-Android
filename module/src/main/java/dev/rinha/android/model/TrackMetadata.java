@@ -172,17 +172,32 @@ public final class TrackMetadata {
     }
 
     public String previewPath(String rootCompactLabel, boolean organizeByFolder, String fallbackName) {
+        return previewPath(rootCompactLabel, organizeByFolder, fallbackName, LyricsFileMode.OFF);
+    }
+
+    public String previewPath(
+        String rootCompactLabel,
+        boolean organizeByFolder,
+        String fallbackName,
+        LyricsFileMode lyricsFileMode
+    ) {
         String root = rootCompactLabel == null ? "" : rootCompactLabel.trim();
         while (root.endsWith("/")) {
             root = root.substring(0, root.length() - 1);
         }
         String prefix = root.isEmpty() ? "" : (root + "/");
+        String basePath;
         if (!organizeByFolder) {
-            return prefix + outputBaseName(fallbackName) + ".m4a";
+            basePath = prefix + outputBaseName(fallbackName);
+        } else {
+            String artistDirName = sanitizeFolderName(!albumArtist.isEmpty() ? albumArtist : artist, "Unknown Artist");
+            String albumDirName = sanitizeFolderName(album, "Unknown Album");
+            basePath = prefix + artistDirName + "/" + albumDirName + "/" + organizedTrackFileName(fallbackName);
         }
-        String artistDirName = sanitizeFolderName(!albumArtist.isEmpty() ? albumArtist : artist, "Unknown Artist");
-        String albumDirName = sanitizeFolderName(album, "Unknown Album");
-        return prefix + artistDirName + "/" + albumDirName + "/" + organizedTrackFileName(fallbackName) + ".m4a";
+        if (lyricsFileMode != null && lyricsFileMode.isEnabled()) {
+            return basePath + ".m4a\n" + basePath + lyricsFileMode.extension;
+        }
+        return basePath + ".m4a";
     }
 
     public File resolveOutputFile(File rootDirectory, String fallbackName, boolean organizeByFolder) {
@@ -193,6 +208,17 @@ public final class TrackMetadata {
         String albumDirName = sanitizeFolderName(album, "Unknown Album");
         File dir = new File(new File(rootDirectory, artistDirName), albumDirName);
         return new File(dir, organizedTrackFileName(fallbackName) + ".m4a");
+    }
+
+    public static File resolveSidecarLyricsFile(File m4aTarget, LyricsFileMode lyricsFileMode) {
+        if (m4aTarget == null || lyricsFileMode == null || !lyricsFileMode.isEnabled()) {
+            return null;
+        }
+        String name = m4aTarget.getName();
+        String base = name.toLowerCase(Locale.ROOT).endsWith(".m4a")
+            ? name.substring(0, name.length() - 4)
+            : name;
+        return new File(m4aTarget.getParentFile(), base + lyricsFileMode.extension);
     }
 
     public static String stripMediaExtension(String fileName) {

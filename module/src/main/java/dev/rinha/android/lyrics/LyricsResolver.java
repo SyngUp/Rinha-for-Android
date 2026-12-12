@@ -3,6 +3,7 @@ package dev.rinha.android.lyrics;
 import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.model.AudioFormatInfo;
 import dev.rinha.android.model.LyricsEmbedMode;
+import dev.rinha.android.model.LyricsFileMode;
 import dev.rinha.android.model.TrackEntry;
 import dev.rinha.android.model.TrackMetadata;
 import java.io.File;
@@ -20,10 +21,11 @@ public final class LyricsResolver {
 
     public static final class ResolvedLyrics {
         public static ResolvedLyrics none() {
-            return new ResolvedLyrics("", "", RinhaStrings.trackNoCachedLyrics(), false, false);
+            return new ResolvedLyrics("", "", "", RinhaStrings.trackNoCachedLyrics(), false, false);
         }
 
         public final String formattedText;
+        public final String fileText;
         public final String rawTtml;
         public final String statusLabel;
         public final boolean fromEncryptedCache;
@@ -36,7 +38,19 @@ public final class LyricsResolver {
             boolean fromEncryptedCache,
             boolean spatialOffsetApplied
         ) {
+            this(formattedText, "", rawTtml, statusLabel, fromEncryptedCache, spatialOffsetApplied);
+        }
+
+        public ResolvedLyrics(
+            String formattedText,
+            String fileText,
+            String rawTtml,
+            String statusLabel,
+            boolean fromEncryptedCache,
+            boolean spatialOffsetApplied
+        ) {
             this.formattedText = formattedText == null ? "" : formattedText;
+            this.fileText = fileText == null ? "" : fileText;
             this.rawTtml = rawTtml == null ? "" : rawTtml;
             this.statusLabel = statusLabel == null ? "" : statusLabel;
             this.fromEncryptedCache = fromEncryptedCache;
@@ -47,8 +61,12 @@ public final class LyricsResolver {
             return !formattedText.isEmpty();
         }
 
+        public boolean hasFileText() {
+            return !fileText.isEmpty();
+        }
+
         public boolean hasSourceLyrics() {
-            return !rawTtml.isEmpty() || !formattedText.isEmpty();
+            return !rawTtml.isEmpty() || !formattedText.isEmpty() || !fileText.isEmpty();
         }
     }
 
@@ -68,11 +86,29 @@ public final class LyricsResolver {
         boolean translation,
         boolean pronunciation
     ) {
+        return resolve(track, candidateDsids, mode, LyricsFileMode.OFF, syllable, translation, pronunciation);
+    }
+
+    /**
+     * Resolves lyrics once for both M4A tag embedding ({@code embedMode}) and standalone
+     * sidecar file output ({@code fileMode}), avoiding redundant decryption or XML parsing.
+     */
+    public static ResolvedLyrics resolve(
+        TrackEntry track,
+        List<String> candidateDsids,
+        LyricsEmbedMode embedMode,
+        LyricsFileMode fileMode,
+        boolean syllable,
+        boolean translation,
+        boolean pronunciation
+    ) {
         if (track == null || track.metadata == null) {
             return ResolvedLyrics.none();
         }
         TrackMetadata meta = track.metadata;
-        LyricsEmbedMode effectiveMode = mode == null ? LyricsEmbedMode.LRC : mode;
+        LyricsEmbedMode effectiveEmbed = embedMode == null ? LyricsEmbedMode.LRC : embedMode;
+        LyricsFileMode effectiveFile = fileMode == null ? LyricsFileMode.OFF : fileMode;
+        boolean needLrc = effectiveEmbed == LyricsEmbedMode.LRC || effectiveFile == LyricsFileMode.LRC;
         boolean isSpatial = track.audioFormat != null
             && track.audioFormat.category == AudioFormatInfo.CATEGORY_ATMOS;
 
@@ -97,16 +133,25 @@ public final class LyricsResolver {
                             boolean offsetApplied = isSpatial && doc.spatialOffsetMs != 0L;
                             String status = RinhaStrings.lyricsOfflinePrefix() + doc.describe()
                                 + (offsetApplied ? RinhaStrings.lyricsSpatialOffset() : "");
-                            String formatted = "";
-                            if (effectiveMode == LyricsEmbedMode.TTML) {
-                                formatted = rawTtml;
-                            } else if (effectiveMode == LyricsEmbedMode.LRC) {
-                                formatted = TtmlLyricsParser.toLrc(
+                            String lrcText = needLrc
+                                ? TtmlLyricsParser.toLrc(
                                     doc,
                                     new TtmlLyricsParser.LrcOptions(syllable, translation, pronunciation, isSpatial)
-                                );
+                                )
+                                : "";
+                            String formatted = "";
+                            if (effectiveEmbed == LyricsEmbedMode.TTML) {
+                                formatted = rawTtml;
+                            } else if (effectiveEmbed == LyricsEmbedMode.LRC) {
+                                formatted = lrcText;
                             }
-                            return new ResolvedLyrics(formatted, rawTtml, status, true, offsetApplied);
+                            String fileContent = "";
+                            if (effectiveFile == LyricsFileMode.TTML) {
+                                fileContent = rawTtml;
+                            } else if (effectiveFile == LyricsFileMode.LRC) {
+                                fileContent = lrcText;
+                            }
+                            return new ResolvedLyrics(formatted, fileContent, rawTtml, status, true, offsetApplied);
                         }
                     }
                 } catch (Throwable ignored) {
@@ -121,8 +166,10 @@ public final class LyricsResolver {
             if (!inline.isEmpty()) {
                 boolean looksLrc = inline.contains("[0");
                 String status = looksLrc ? RinhaStrings.lyricsDbLrc() : RinhaStrings.lyricsDbPlain();
-                String formatted = effectiveMode.isEnabled() ? inline : "";
-                return new ResolvedLyrics(formatted, "", status, false, false);
+                String formatted = effectiveEmbed.isEnabled() ? inline : "";
+                // Plaintext DB lyrics have no TTML XML, so only write sidecar files in LRC mode.
+                String fileContent = effectiveFile == LyricsFileMode.LRC ? inline : "";
+                return new ResolvedLyrics(formatted, fileContent, "", status, false, false);
             }
         }
 

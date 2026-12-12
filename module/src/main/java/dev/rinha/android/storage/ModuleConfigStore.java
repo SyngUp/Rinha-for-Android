@@ -6,6 +6,7 @@ import dev.rinha.android.i18n.RinhaStrings;
 import dev.rinha.android.runtime.ModuleContext;
 import dev.rinha.android.model.DownloadQualityPreset;
 import dev.rinha.android.model.LyricsEmbedMode;
+import dev.rinha.android.model.LyricsFileMode;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -24,6 +25,7 @@ public final class ModuleConfigStore {
     private static final String KEY_ATMOS_FALLBACK_QUALITY = "atmos-fallback-quality";
     private static final String KEY_LAST_DOWNLOAD_QUALITY = "last-download-quality";
     private static final String KEY_LYRICS_EMBED_MODE = "lyrics-embed-mode";
+    private static final String KEY_LYRICS_FILE_MODE = "lyrics-file-mode";
     private static final String KEY_LYRICS_SYLLABLE = "lyrics-syllable";
     private static final String KEY_LYRICS_TRANSLATION = "lyrics-translation";
     private static final String KEY_LYRICS_PRONUNCIATION = "lyrics-pronunciation";
@@ -42,6 +44,7 @@ public final class ModuleConfigStore {
     private volatile DownloadQualityPreset cachedAtmosFallbackQuality;
     private volatile DownloadQualityPreset cachedLastDownloadQuality;
     private volatile LyricsEmbedMode cachedLyricsEmbedMode;
+    private volatile LyricsFileMode cachedLyricsFileMode;
     private volatile boolean cachedLyricsSyllable;
     private volatile boolean cachedLyricsTranslation;
     private volatile boolean cachedLyricsPronunciation;
@@ -72,6 +75,10 @@ public final class ModuleConfigStore {
         this.cachedLyricsEmbedMode = LyricsEmbedMode.fromId(
             readString(KEY_LYRICS_EMBED_MODE, LyricsEmbedMode.LRC.id),
             LyricsEmbedMode.LRC
+        );
+        this.cachedLyricsFileMode = LyricsFileMode.fromId(
+            readString(KEY_LYRICS_FILE_MODE, LyricsFileMode.OFF.id),
+            LyricsFileMode.OFF
         );
         this.cachedLyricsSyllable = "true".equalsIgnoreCase(readString(KEY_LYRICS_SYLLABLE, "false"));
         this.cachedLyricsTranslation = !"false".equalsIgnoreCase(readString(KEY_LYRICS_TRANSLATION, "true"));
@@ -207,6 +214,20 @@ public final class ModuleConfigStore {
         notifyChanged();
     }
 
+    public LyricsFileMode getLyricsFileMode() {
+        return cachedLyricsFileMode;
+    }
+
+    public void setLyricsFileMode(LyricsFileMode mode) {
+        LyricsFileMode normalized = mode == null ? LyricsFileMode.OFF : mode;
+        if (normalized == cachedLyricsFileMode) {
+            return;
+        }
+        cachedLyricsFileMode = normalized;
+        writeString(KEY_LYRICS_FILE_MODE, normalized.id);
+        notifyChanged();
+    }
+
     public boolean isLyricsSyllable() {
         return cachedLyricsSyllable;
     }
@@ -281,13 +302,9 @@ public final class ModuleConfigStore {
     }
 
     public String lyricsSummary() {
-        if (cachedLyricsEmbedMode == LyricsEmbedMode.OFF) {
-            return RinhaStrings.configLyricsOff();
-        }
-        if (cachedLyricsEmbedMode == LyricsEmbedMode.TTML) {
-            return RinhaStrings.configLyricsTtml();
-        }
-        return RinhaStrings.configLyricsLrc(
+        return RinhaStrings.configLyricsSummary(
+            cachedLyricsEmbedMode,
+            cachedLyricsFileMode,
             cachedLyricsSyllable,
             cachedLyricsTranslation,
             cachedLyricsPronunciation
