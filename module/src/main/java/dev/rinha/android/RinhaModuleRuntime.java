@@ -4,6 +4,7 @@ import android.app.Application;
 import dev.rinha.android.export.ExportCoordinator;
 import dev.rinha.android.hook.DownloadQualityHook;
 import dev.rinha.android.hook.DownloadedMusicHook;
+import dev.rinha.android.hook.LeasePlaybackHook;
 import dev.rinha.android.hook.SettingsEntryHook;
 import dev.rinha.android.i18n.AndroidLocaleBridge;
 import dev.rinha.android.runtime.ActivityTracker;
@@ -98,6 +99,7 @@ public final class RinhaModuleRuntime {
             ExportCoordinator coordinator = new ExportCoordinator(context, worker, configStore, scanner, exporter);
 
             DownloadQualityHook downloadQualityHook = new DownloadQualityHook(context, configStore, coordinator);
+            LeasePlaybackHook leasePlaybackHook = new LeasePlaybackHook(context, configStore);
             DownloadedMusicHook downloadedMusicHook = new DownloadedMusicHook(context, coordinator, configStore);
 
             List<ModuleFeature> features = new ArrayList<>();
@@ -109,6 +111,7 @@ public final class RinhaModuleRuntime {
                 features
             );
 
+            features.add(leasePlaybackHook);
             features.add(downloadQualityHook);
             features.add(downloadedMusicHook);
             features.add(settingsEntryHook);

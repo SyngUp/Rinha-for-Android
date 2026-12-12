@@ -708,7 +708,35 @@ public final class DownloadQualityHook implements ModuleFeature {
         activeAudioQualityVms.put(vm, Boolean.TRUE);
         List<?> originalCategories = (List<?>) originalResult;
 
-        List<Object> rows = new ArrayList<>(3);
+        List<Object> rows = new ArrayList<>(4);
+        boolean leaseFixEnabled = configStore.isForceLeasePlayback();
+        String leaseFixSub = leaseFixEnabled
+            ? RinhaStrings.toggleLeasePlaybackSubOn()
+            : RinhaStrings.toggleLeasePlaybackSubOff();
+        if (uiContract.switchCtor != null && uiContract.function1Class != null) {
+            rows.add(newUiSwitchRow(
+                leaseFixEnabled,
+                RinhaStrings.toggleLeasePlaybackTitle(),
+                leaseFixSub,
+                true,
+                newChecked -> {
+                    configStore.setForceLeasePlayback(newChecked);
+                    refreshAudioQualitySettingsVms();
+                }
+            ));
+        } else {
+            rows.add(newUiActionRow(
+                RinhaStrings.toggleLeasePlaybackTitle(),
+                leaseFixSub,
+                true,
+                leaseFixEnabled ? RinhaStrings.statusOn() : RinhaStrings.statusOff(),
+                () -> {
+                    configStore.setForceLeasePlayback(!configStore.isForceLeasePlayback());
+                    refreshAudioQualitySettingsVms();
+                }
+            ));
+        }
+
         boolean askEnabled = configStore.isAskDownloadQuality();
         String askSub = askEnabled
             ? RinhaStrings.askQualitySubOn()

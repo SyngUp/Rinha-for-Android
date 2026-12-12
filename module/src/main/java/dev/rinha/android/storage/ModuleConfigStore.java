@@ -27,6 +27,7 @@ public final class ModuleConfigStore {
     private static final String KEY_LYRICS_SYLLABLE = "lyrics-syllable";
     private static final String KEY_LYRICS_TRANSLATION = "lyrics-translation";
     private static final String KEY_LYRICS_PRONUNCIATION = "lyrics-pronunciation";
+    private static final String KEY_FORCE_LEASE_PLAYBACK = "force-lease-playback";
     private static final String KEY_LANGUAGE = "ui-language";
     private static final String LEGACY_DOWNLOAD_DIR = "/sdcard/Download";
 
@@ -44,6 +45,7 @@ public final class ModuleConfigStore {
     private volatile boolean cachedLyricsSyllable;
     private volatile boolean cachedLyricsTranslation;
     private volatile boolean cachedLyricsPronunciation;
+    private volatile boolean cachedForceLeasePlayback;
     private volatile AppLanguage cachedLanguage;
 
     public ModuleConfigStore(ModuleContext runtime) {
@@ -74,6 +76,7 @@ public final class ModuleConfigStore {
         this.cachedLyricsSyllable = "true".equalsIgnoreCase(readString(KEY_LYRICS_SYLLABLE, "false"));
         this.cachedLyricsTranslation = !"false".equalsIgnoreCase(readString(KEY_LYRICS_TRANSLATION, "true"));
         this.cachedLyricsPronunciation = "true".equalsIgnoreCase(readString(KEY_LYRICS_PRONUNCIATION, "false"));
+        this.cachedForceLeasePlayback = !"false".equalsIgnoreCase(readString(KEY_FORCE_LEASE_PLAYBACK, "true"));
         this.cachedLanguage = AppLanguage.fromId(
             readString(KEY_LANGUAGE, AppLanguage.SYSTEM.id),
             AppLanguage.SYSTEM
@@ -241,6 +244,25 @@ public final class ModuleConfigStore {
         cachedLyricsPronunciation = enabled;
         writeString(KEY_LYRICS_PRONUNCIATION, enabled ? "true" : "false");
         notifyChanged();
+    }
+
+    public boolean isForceLeasePlayback() {
+        return cachedForceLeasePlayback;
+    }
+
+    public void setForceLeasePlayback(boolean enabled) {
+        if (enabled == cachedForceLeasePlayback) {
+            return;
+        }
+        cachedForceLeasePlayback = enabled;
+        writeString(KEY_FORCE_LEASE_PLAYBACK, enabled ? "true" : "false");
+        notifyChanged();
+    }
+
+    public String leasePlaybackSummary() {
+        return cachedForceLeasePlayback
+            ? RinhaStrings.configLeasePlaybackOn()
+            : RinhaStrings.configLeasePlaybackOff();
     }
 
     public AppLanguage getLanguage() {

@@ -8,6 +8,7 @@ import dev.rinha.android.lyrics.LyricsResolver;
 import dev.rinha.android.lyrics.TtmlLyricsParser;
 import dev.rinha.android.model.AudioFormatInfo;
 import dev.rinha.android.model.DownloadQualityPreset;
+import dev.rinha.android.model.HlsManifestInspector;
 import dev.rinha.android.model.HlsVariantSelector;
 import dev.rinha.android.model.LyricsEmbedMode;
 import dev.rinha.android.model.TrackEntry;
@@ -34,6 +35,7 @@ public final class ModuleLogicSelfTest {
         testFilenameHeuristics();
         testQualityMixSummary();
         testHlsVariantSelection();
+        testHlsManifestInspector();
         testLyricsCryptoAndAccountParsing();
         testTtmlToLrcConversion();
         testLyricsResolverEndToEnd();
@@ -273,6 +275,53 @@ public final class ModuleLogicSelfTest {
         assertEq(DownloadQualityPreset.HI_RES_LOSSLESS, DownloadQualityPreset.HIGH_QUALITY.nextAtmosFallback(), "cycle aac->hires");
     }
 
+    private static void testHlsManifestInspector() throws Exception {
+        String fairPlayOnly = "#EXTM3U\n"
+            + "#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI=\"skd://itunes.apple.com/P1262985903/s1/e1\","
+            + "KEYFORMAT=\"com.apple.streamingkeydelivery\",KEYFORMATVERSIONS=\"1\"\n"
+            + "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio-alac-stereo-96000-24\",URI=\"gr4608_alac.m3u8\"\n";
+        assertEq(false, HlsManifestInspector.containsMultiDrmKeyFormat(fairPlayOnly), "fairplay-only not multi-drm");
+        assertEq(true, HlsManifestInspector.isFairPlayOnlyManifest(fairPlayOnly), "fairplay-only detected");
+
+        String multiDrmEnhancedHls = "#EXTM3U\n"
+            + "#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI=\"skd://itunes.apple.com/P1262985901/s1/e1\","
+            + "KEYFORMAT=\"com.apple.streamingkeydelivery\",KEYFORMATVERSIONS=\"1\"\n"
+            + "#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES-CTR,URI=\"data:text/plain;base64,AAA\","
+            + "KEYFORMAT=\"com.microsoft.playready\",KEYFORMATVERSIONS=\"1\"\n"
+            + "#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES-CTR,URI=\"data:text/plain;base64,BBB\","
+            + "KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\",KEYFORMATVERSIONS=\"1\"\n"
+            + "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio-alac-stereo-48000-24\",URI=\"gr2304_alac.m3u8\"\n";
+        assertEq(true, HlsManifestInspector.containsMultiDrmKeyFormat(multiDrmEnhancedHls), "3-drm detected");
+        assertEq(false, HlsManifestInspector.isFairPlayOnlyManifest(multiDrmEnhancedHls), "3-drm not fairplay-only");
+
+        String widevineUpper = "#EXT-X-SESSION-KEY:KEYFORMAT=\"urn:uuid:EDEF8BA9-79D6-4ACE-A3C8-27DCD51D21ED\"";
+        assertEq(true, HlsManifestInspector.containsMultiDrmKeyFormat(widevineUpper), "widevine case-insensitive");
+
+        String playReadyMixed = "#EXT-X-SESSION-KEY:KEYFORMAT=\"Com.Microsoft.PlayReady\"";
+        assertEq(true, HlsManifestInspector.containsMultiDrmKeyFormat(playReadyMixed), "playready case-insensitive");
+
+        assertEq(false, HlsManifestInspector.containsMultiDrmKeyFormat(null), "null manifest safe");
+        assertEq(false, HlsManifestInspector.containsMultiDrmKeyFormat(""), "empty manifest safe");
+        assertEq(false, HlsManifestInspector.isDegradedMultiDrmManifest(null), "null file safe");
+        assertEq(false, HlsManifestInspector.isDegradedMultiDrmManifest(new File("nonexistent_rinha.m3u8")), "missing file safe");
+
+        File tmpMulti = File.createTempFile("rinha_multi_", ".m3u8");
+        File tmpFairPlay = File.createTempFile("rinha_fp_", ".m3u8");
+        try {
+            try (FileOutputStream out = new FileOutputStream(tmpMulti)) {
+                out.write(multiDrmEnhancedHls.getBytes(StandardCharsets.UTF_8));
+            }
+            try (FileOutputStream out = new FileOutputStream(tmpFairPlay)) {
+                out.write(fairPlayOnly.getBytes(StandardCharsets.UTF_8));
+            }
+            assertEq(true, HlsManifestInspector.isDegradedMultiDrmManifest(tmpMulti), "disk 3-drm detected");
+            assertEq(false, HlsManifestInspector.isDegradedMultiDrmManifest(tmpFairPlay), "disk fairplay-only clean");
+        } finally {
+            tmpMulti.delete();
+            tmpFairPlay.delete();
+        }
+    }
+
     private static void testLyricsCryptoAndAccountParsing() throws Exception {
         // 1. Key derivation must be first 16 ASCII bytes of lowercase SHA-256 hex("123456789")
         // SHA-256("123456789") = 15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225
@@ -471,6 +520,8 @@ public final class ModuleLogicSelfTest {
                 RinhaStrings.exportSummaryLine(false, 2, 1, 1, 0, null, "Music/Rinha"),
                 "export summary en"
             );
+            assertEq("Hi-Res Lease Streaming", RinhaStrings.featureLeasePlaybackName(), "lease feature name en");
+            assertEq("Hi-Res Lease Streaming", RinhaStrings.toggleLeasePlaybackTitle(), "lease toggle title en");
 
             RinhaI18n.setSystemLocaleSupplier(() -> java.util.Locale.US);
             RinhaI18n.setConfiguredLanguage(AppLanguage.CHINESE);
@@ -492,6 +543,8 @@ public final class ModuleLogicSelfTest {
                 RinhaStrings.exportSummaryLine(false, 2, 1, 1, 0, null, "Music/Rinha"),
                 "export summary zh"
             );
+            assertEq("流媒体 Hi-Res 租约修复", RinhaStrings.featureLeasePlaybackName(), "lease feature name zh");
+            assertEq("流媒体 Hi-Res 租约修复", RinhaStrings.toggleLeasePlaybackTitle(), "lease toggle title zh");
 
             // Language enum round-trip & cycle
             assertEq(AppLanguage.ENGLISH, AppLanguage.fromId("en", AppLanguage.SYSTEM), "lang fromId en");

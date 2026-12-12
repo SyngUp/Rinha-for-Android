@@ -125,6 +125,26 @@ final class SettingsSheet {
         final BottomSheetHost.SheetNavigationHost[] navHostHolder = new BottomSheetHost.SheetNavigationHost[1];
 
         // ---------------------------------------------------------------------
+        // Section 0: Streaming Playback (Hi-Res Lease Fix)
+        // ---------------------------------------------------------------------
+        body.addView(AppleMusicViews.makeSectionHeader(activity, RinhaStrings.sectionStreamingPlayback(), t));
+        LinearLayout playbackCard = AppleMusicViews.makeSheetGroupCard(activity, t);
+        AppleMusicViews.AppleSwitch leasePlaybackSwitch = AppleMusicViews.addToggleRow(
+            activity,
+            playbackCard,
+            RinhaStrings.toggleLeasePlaybackTitle(),
+            RinhaStrings.toggleLeasePlaybackSubOn(),
+            configStore.isForceLeasePlayback(),
+            t,
+            null
+        );
+        body.addView(playbackCard);
+        body.addView(
+            AppleMusicViews.makeSectionFooter(activity, RinhaStrings.leasePlaybackFooter(), t),
+            AppleMusicViews.matchWrap(t.dp(16))
+        );
+
+        // ---------------------------------------------------------------------
         // Section 1: Download Quality (Progressive Disclosure via In-Sheet Push)
         // ---------------------------------------------------------------------
         body.addView(AppleMusicViews.makeSectionHeader(activity, RinhaStrings.sectionDownloadQuality(), t));
@@ -503,6 +523,7 @@ final class SettingsSheet {
                 outDir = ModuleConfigStore.DEFAULT_OUTPUT_DIRECTORY;
             }
             configStore.setOutputDirectory(outDir);
+            configStore.setForceLeasePlayback(leasePlaybackSwitch.isChecked());
             configStore.setOrganizeByFolder(folderSwitchHolder[0].isChecked());
             configStore.setOverwriteExisting(overwriteSwitch.isChecked());
             configStore.setAskDownloadQuality(askQualitySwitch.isChecked());

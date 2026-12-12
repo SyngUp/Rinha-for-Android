@@ -196,6 +196,19 @@ final class ModuleHubSheet {
 
         cfgCard.addView(AppleMusicViews.makeActionRow(
             activity,
+            AppleMusicViews.Glyph.HIRES,
+            t.fillTertiary,
+            t.labelPrimary,
+            RinhaStrings.rowLeasePlayback(),
+            configStore.leasePlaybackSummary(),
+            null,
+            true,
+            t,
+            openSettings
+        ));
+        AppleMusicViews.addHairlineDivider(activity, cfgCard, t, 61);
+        cfgCard.addView(AppleMusicViews.makeActionRow(
+            activity,
             AppleMusicViews.Glyph.SLIDERS,
             t.fillTertiary,
             t.labelPrimary,

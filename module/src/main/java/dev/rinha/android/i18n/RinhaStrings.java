@@ -110,8 +110,8 @@ public final class RinhaStrings {
     public static String entryDownloadTitle() { return RinhaI18n.pick("Download Button & Audio Quality", "下载按钮 & 音频质量"); }
     public static String entryDownloadSub() {
         return RinhaI18n.pick(
-            "Pick quality per download & unlock Dolby Atmos on any device",
-            "按次选音质，非全景声设备自动解锁杜比全景声下载"
+            "Hi-Res lease streaming fix, per-download quality picker & Dolby Atmos unlock",
+            "流媒体 Hi-Res 租约修复、按次选音质与杜比全景声下载解锁"
         );
     }
     public static String entryDownloadedTitle() { return RinhaI18n.pick("Settings → Downloaded Music", "设置 → 已下载的音乐"); }
@@ -178,6 +178,67 @@ public final class RinhaStrings {
     }
 
     // -------------------------------------------------------------------------
+    // Lease Playback Hook (Hi-Res Streaming Fix)
+    // -------------------------------------------------------------------------
+
+    public static String featureLeasePlaybackName() {
+        return RinhaI18n.pick("Hi-Res Lease Streaming", "流媒体 Hi-Res 租约修复");
+    }
+    public static String featureLeasePlaybackActive(boolean mediaApiHooked) {
+        return mediaApiHooked
+            ? RinhaI18n.pick(
+                "Bypassing FastPlayback & Media API (Lease Tier 3)",
+                "已禁用快速播放与 Media API，强制走租约接口"
+            )
+            : RinhaI18n.pick(
+                "Bypassing FastPlayback cache (Lease Tier 3)",
+                "已禁用快速播放缓存，强制走租约接口"
+            );
+    }
+    public static String featureLeasePlaybackDisabled() {
+        return RinhaI18n.pick("Disabled in Settings", "已在设置中关闭");
+    }
+    public static String sectionStreamingPlayback() {
+        return RinhaI18n.pick("Streaming Playback", "流媒体播放");
+    }
+    public static String toggleLeasePlaybackTitle() {
+        return RinhaI18n.pick("Hi-Res Lease Streaming", "流媒体 Hi-Res 租约修复");
+    }
+    public static String toggleLeasePlaybackSubOn() {
+        return RinhaI18n.pick(
+            "Disable FastPlayback & Media API to always fetch full FairPlay Hi-Res ALAC playlists",
+            "禁用快速播放与 Media API，直接通过租约接口获取完整 Hi-Res 无损音轨"
+        );
+    }
+    public static String toggleLeasePlaybackSubOff() {
+        return RinhaI18n.pick(
+            "Use Apple Music's default streaming path (Hi-Res albums may drop to 48 kHz)",
+            "使用 Apple Music 默认流媒体路径（部分 Hi-Res 专辑可能降质至 48 kHz）"
+        );
+    }
+    public static String leasePlaybackFooter() {
+        return RinhaI18n.pick(
+            "Works around an Apple Music bug where amp-api multi-DRM manifests cap Hi-Res ALAC at 48 kHz. Stale multi-DRM caches refresh automatically when online; offline playback and downloads are untouched.",
+            "修复官方客户端通过 amp-api 多 DRM 清单导致 Hi-Res 无损降质至 48 kHz 的问题。联网时自动刷新旧多 DRM 缓存，不影响离线播放与已下载曲目。"
+        );
+    }
+    public static String rowLeasePlayback() {
+        return RinhaI18n.pick("Hi-Res Streaming Fix", "流媒体 Hi-Res 修复");
+    }
+    public static String configLeasePlaybackOn() {
+        return RinhaI18n.pick(
+            "Lease Tier 3 · FastPlayback & Media API disabled",
+            "强制租约接口 · 已禁用快速播放与 Media API"
+        );
+    }
+    public static String configLeasePlaybackOff() {
+        return RinhaI18n.pick(
+            "Off · Apple Music default streaming",
+            "已关闭 · 使用 Apple Music 默认策略"
+        );
+    }
+
+    // -------------------------------------------------------------------------
     // Download Quality Hook & Picker
     // -------------------------------------------------------------------------
 
@@ -190,7 +251,7 @@ public final class RinhaStrings {
             : RinhaI18n.pick("Active (Dolby Atmos unlocked for downloads)", "已激活（已为非全景声设备解锁全景声下载）");
     }
 
-    public static String audioQualityCategoryTitle() { return RinhaI18n.pick("Rinha Download Quality", "下载音质增强"); }
+    public static String audioQualityCategoryTitle() { return RinhaI18n.pick("Rinha Audio Quality", "Rinha 音质增强"); }
     public static String askQualityTitle() { return RinhaI18n.pick("Ask Quality on Download", "下载时询问音质"); }
     public static String askQualitySubOn() {
         return RinhaI18n.pick(
